@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MLC Flux — Dynamiques de réseau</title>
+  <link rel="stylesheet" href="./style.css?v=1">
+  <link rel="stylesheet" href="./activity.css?v=1">
+  <link rel="stylesheet" href="./hypothesis_tests.css?v=1">
+  <script src="./app.js?v=1" defer></script>
+  <script src="./activity.js?v=1" defer></script>
+  <script src="./hypothesis_tests.js?v=1" defer></script>
+</head>
+<body>
+  <main class="page">
+
+    <header class="topbar">
+      <a href="/" class="back">← Retour à MLC Flux</a>
+      <span class="version">Laboratoire · V0.1</span>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">MLC FLUX · RECHERCHE EXPÉRIMENTALE</p>
+      <h1>Dynamiques de réseau</h1>
+      <p class="lead">
+        Étudier les conditions de masse critique et
+        d'auto-entraînement des monnaies locales.
+      </p>
+      <p class="context">
+        Approche exploratoire fondée sur les comportements
+        transactionnels, la composition économique et
+        l'organisation territoriale des réseaux.
+      </p>
+    </section>
+
+    <nav class="tabs" aria-label="Sections du laboratoire">
+      <button class="active" data-tab="hypotheses"
+              aria-selected="true">Hypothèses</button>
+      <button data-tab="tests" aria-selected="false">Tests H1/H2</button>
+      <button data-tab="indicateurs"
+              aria-selected="false">Indicateurs</button>
+      <button data-tab="activite" aria-selected="false">Activité du réseau</button>
+      <button data-tab="methode"
+              aria-selected="false">Méthodologie</button>
+    </nav>
+
+    <section class="panel" id="panel-hypotheses">
+      <div class="section-head">
+        <h2>Registre des hypothèses</h2>
+        <p>
+          Chaque hypothèse doit être confrontée aux données,
+          puis conservée, précisée ou remise en question.
+        </p>
+      </div>
+
+      <div class="cards">
+
+        <article class="card">
+          <div class="card-head">
+            <span>H1 · Intensité</span>
+            <span class="status">Association observée</span>
+          </div>
+          <h3>Fréquence et continuité des paiements</h3>
+          <p>
+            Les professionnels recevant davantage de paiements
+            sont-ils plus susceptibles de rester actifs ?
+          </p>
+          <footer>AUTO003–004 · À contrôler pour les effets mécaniques</footer>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span>H2 · Diversité</span>
+            <span class="status">Résultats contrastés</span>
+          </div>
+          <h3>Diversification et fidélisation</h3>
+          <p>
+            La fréquentation de plusieurs commerces ou secteurs
+            favorise-t-elle la continuité d'utilisation des particuliers ?
+          </p>
+          <footer>AUTO005 · Effets différents selon la fréquence</footer>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span>H3 · Recirculation</span>
+            <span class="status">À approfondir</span>
+          </div>
+          <h3>Redépense B2B et reconversion</h3>
+          <p>
+            Les débouchés interprofessionnels contribuent-ils à
+            limiter l'immobilisation ou la sortie des unités ?
+          </p>
+          <footer>Comparer les flux, les soldes et les reconversions</footer>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span>H4 · Géographie</span>
+            <span class="status">À tester</span>
+          </div>
+          <h3>Proximité et rencontres ordinaires</h3>
+          <p>
+            Une meilleure accessibilité géographique des
+            accepteurs favorise-t-elle l'utilisation régulière ?
+          </p>
+          <footer>Géographie MLC Flux et référentiels INSEE</footer>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <span>H5 · Composition</span>
+            <span class="status">À tester</span>
+          </div>
+          <h3>Adéquation de l'offre aux besoins</h3>
+          <p>
+            Les territoires dont l'offre correspond mieux aux
+            dépenses courantes présentent-ils une activité plus stable ?
+          </p>
+          <footer>Secteurs professionnels et panier de consommation</footer>
+        </article>
+
+      </div>
+    </section>
+
+    <section class="panel" id="panel-tests" hidden>
+      <div class="section-head">
+        <h2>Tests exploratoires H1 et H2</h2>
+        <p>Objectif A : activité et stabilité des particuliers. H1 étudie les
+          professionnels (dimension F), H2 les pratiques de consommation
+          (dimension S). Ces tests ne mesurent pas directement la masse critique.</p>
+      </div>
+      <div class="hyt-toolbar">
+        <div class="hyt-field">
+          <label for="hyt-start">Cohortes, début</label>
+          <input type="month" id="hyt-start" min="2023-01" value="2023-01">
+        </div>
+        <div class="hyt-field">
+          <label for="hyt-end">Cohortes, fin</label>
+          <input type="month" id="hyt-end" value="2026-05">
+        </div>
+        <button type="button" id="hyt-apply">Recalculer</button>
+        <div class="hyt-field">
+          <label for="hyt-metric">Mesure affichée</label>
+          <select id="hyt-metric">
+            <option value="continuous3_pct">Continuité 3 mois</option>
+            <option value="return_t3_pct">Retour à T+3</option>
+          </select>
+        </div>
+      </div>
+      <p id="hyt-status" class="hyt-status" role="status" aria-live="polite">
+        Ouvrez cet onglet pour calculer les cohortes.
+      </p>
+      <p id="hyt-period" class="hyt-explain"></p>
+      <div class="hyt-summary">
+        <div><span>H1 · observations professionnel-mois</span>
+          <strong id="hyt-n-h1">—</strong></div>
+        <div><span>H2 · observations utilisateur-période</span>
+          <strong id="hyt-n-h2">—</strong></div>
+      </div>
+      <article class="hyt-panel">
+        <h3>H1 — Fréquence et continuité professionnelle</h3>
+        <p id="hyt-h1-description" class="hyt-explain"></p>
+        <div class="hyt-options">
+          <label for="hyt-h1-by">Regroupement</label>
+          <select id="hyt-h1-by">
+            <option value="frequency">Fréquence mensuelle</option>
+            <option value="amount">Volume mensuel reçu</option>
+          </select>
+        </div>
+        <div id="hyt-h1-chart" class="hyt-chart"></div>
+        <details class="hyt-details"><summary>Données H1 et effectifs</summary>
+          <div id="hyt-h1-table"></div></details>
+        <p class="hyt-warning">Un professionnel très actif a mécaniquement
+          plus de chances de recevoir au moins un paiement à l'avenir.
+          Le résultat ne démontre ni effet de seuil, ni causalité.</p>
+      </article>
+      <article class="hyt-panel">
+        <h3>H2 — Diversité et continuité des achats</h3>
+        <p id="hyt-h2-description" class="hyt-explain"></p>
+        <div class="hyt-options">
+          <label for="hyt-h2-by">Comparer selon</label>
+          <select id="hyt-h2-by">
+            <option value="merchants">Commerces distincts</option>
+            <option value="sectors">Secteurs distincts</option>
+          </select>
+        </div>
+        <div class="hyt-legend" aria-label="Légende">
+          <span><i></i>Un seul commerce/secteur</span>
+          <span><i class="is-alt"></i>Deux ou plus</span>
+        </div>
+        <div id="hyt-h2-chart" class="hyt-chart"></div>
+        <p id="hyt-sector-note" class="hyt-explain" hidden>
+          Analyse sectorielle : au moins 75 % des achats initiaux doivent
+          avoir un secteur connu.</p>
+        <details class="hyt-details"><summary>Données H2 et effectifs</summary>
+          <div id="hyt-h2-table"></div></details>
+        <p class="hyt-warning">Les tranches de fréquence sont larges et
+          ne rendent pas les groupes identiques. Un seul achat ne peut pas
+          concerner plusieurs commerces. Les utilisateurs et les mois se
+          répètent ; aucun lien causal n'est établi.</p>
+      </article>
+      <p class="hyt-warning">Périmètre : transactions numériques uniquement.
+        Cohortes d'observation chevauchantes, secteurs issus du référentiel
+        actuel et absence de données complètes sur les usages papier.
+        Les effectifs indiquent des observations et non des personnes
+        ou commerces distincts.</p>
+    </section>
+
+    <section class="panel" id="panel-indicateurs" hidden>
+      <div class="section-head">
+        <h2>Indicateurs du modèle</h2>
+        <p>
+          E = f(C, F, S, T, R) est une hypothèse de travail,
+          pas une équation statistiquement validée.
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Dimension</th>
+              <th>Mesure envisagée</th>
+              <th>Disponibilité</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>C</td>
+              <td>Concentration</td>
+              <td>Densité et accessibilité géographique</td>
+              <td>Partielle</td>
+            </tr>
+            <tr>
+              <td>F</td>
+              <td>Flux économiques</td>
+              <td>Volumes et paiements par professionnel</td>
+              <td>Disponible</td>
+            </tr>
+            <tr>
+              <td>S</td>
+              <td>Adéquation sectorielle</td>
+              <td>Couverture du panier de consommation</td>
+              <td>À construire</td>
+            </tr>
+            <tr>
+              <td>T</td>
+              <td>Pénétration territoriale</td>
+              <td>Utilisateurs actifs rapportés à la population</td>
+              <td>Partielle</td>
+            </tr>
+            <tr>
+              <td>R</td>
+              <td>Recirculation</td>
+              <td>Réémissions, reconversions et soldes</td>
+              <td>Disponible en partie</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-activite" hidden>
+      <div class="section-head">
+        <h2>Activité du réseau</h2>
+        <p>Historique transactionnel numérique de La Gonette.
+        Données agrégées, sans identifiants individuels.</p>
+      </div>
+
+      <div class="activity-controls">
+        <label for="activity-months">Période</label>
+        <select id="activity-months">
+          <option value="6">6 derniers mois complets</option>
+          <option value="12" selected>12 derniers mois complets</option>
+          <option value="24">24 derniers mois complets</option>
+        </select>
+        <button id="activity-refresh" type="button">Actualiser</button>
+        <span id="activity-period" class="activity-note"></span>
+      </div>
+
+      <p id="activity-status" class="activity-message"
+         role="status" aria-live="polite">
+        Les données seront chargées à l'ouverture de cet onglet.
+      </p>
+
+      <div id="activity-kpis" class="activity-kpis"></div>
+
+      <article class="activity-chart">
+        <h3>Flux monétaires mensuels</h3>
+        <p class="activity-note">
+          Montants en unités : U→P, P→P et sorties P→T.
+          Ces volumes ne s'additionnent pas pour représenter
+          une masse monétaire.
+        </p>
+        <div id="activity-volumes"></div>
+      </article>
+
+      <article class="activity-chart">
+        <h3>Évolution des participants actifs</h3>
+        <p class="activity-note">
+          Indice base 100 au premier mois affiché ;
+          effectifs absolus dans le tableau.
+        </p>
+        <div id="activity-counts"></div>
+      </article>
+
+      <details class="activity-details">
+        <summary>Afficher le détail mensuel</summary>
+        <div class="activity-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mois</th>
+                <th>U→P</th>
+                <th>P→P</th>
+                <th>P→T</th>
+                <th>Particuliers payeurs</th>
+                <th>Pros receveurs</th>
+                <th>Nb paiements U→P</th>
+              </tr>
+            </thead>
+            <tbody id="activity-rows"></tbody>
+          </table>
+        </div>
+      </details>
+
+      <p class="activity-note">
+        Méthode : comptes opérateurs exclus ; dernier mois observé
+        exclu par prudence ; P→T désigne les sorties professionnelles
+        vers les comptes techniques. Ce n'est ni un taux de
+        reconversion, ni une mesure directe de l'auto-entraînement.
+      </p>
+    </section>
+
+    <section class="panel" id="panel-methode" hidden>
+      <div class="section-head">
+        <h2>Protocole de recherche</h2>
+        <p>
+          Une progression des observations descriptives
+          vers la validation statistique des hypothèses.
+        </p>
+      </div>
+
+      <div class="method">
+        <article>
+          <strong>01 — Décrire</strong>
+          <p>
+            Observer les flux, les acteurs actifs, les secteurs
+            et les territoires sur des périodes comparables.
+          </p>
+        </article>
+        <article>
+          <strong>02 — Comparer</strong>
+          <p>
+            Comparer les populations à fréquence d'achat,
+            ancienneté et contexte territorial comparables.
+          </p>
+        </article>
+        <article>
+          <strong>03 — Tester</strong>
+          <p>
+            Mesurer les associations et rechercher les facteurs
+            de confusion, notamment la saisonnalité.
+          </p>
+        </article>
+        <article>
+          <strong>04 — Évaluer</strong>
+          <p>
+            Tester les relations sur des périodes ultérieures,
+            et si possible sur plusieurs monnaies locales.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <footer class="page-footer">
+      Prototype méthodologique · Aucun calcul dynamique
+      ni accès aux données individuelles dans cette version.
+    </footer>
+
+  </main>
+</body>
+</html>

@@ -18,6 +18,7 @@ from server.routes.professional_reuse_prospects import professional_reuse_prospe
 from server.routes.professional_activity import professional_activity_bp
 from server.routes.professional_economic_registry import professional_economic_registry_bp
 from server.routes.current_mlc import current_mlc_bp
+from server.routes.network_dynamics import network_dynamics_bp
 from server.database import (
     init_db,
     init_professional_enrichment_db,
@@ -56,6 +57,8 @@ def create_app():
     app.register_blueprint(professional_activity_bp)
     app.register_blueprint(professional_economic_registry_bp)
     app.register_blueprint(current_mlc_bp)
+
+    app.register_blueprint(network_dynamics_bp)
 
     install_security_middleware(app)
     install_auth_guard(app)

@@ -5338,42 +5338,9 @@ function buildDetailSection(numProf, allTx, mode) {
 const PERIOD_AUTO_APPLY_DELAY_MS = 260;
 let periodAutoApplyTimer = null;
 
-function initSidebarCollapse() {
-  const collapseBtn = document.getElementById("sidebarCollapseBtn");
-  const body = document.body;
-
-  if (!collapseBtn || !body) {
-    return;
-  }
-
-  const storageKey = "mlcflux_sidebar_collapsed";
-  const stored = localStorage.getItem(storageKey);
-  const isCollapsed = stored === "1";
-
-  body.classList.toggle("sidebar-collapsed", isCollapsed);
-  collapseBtn.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
-  collapseBtn.title = isCollapsed
-    ? "Déplier le volet latéral"
-    : "Replier le volet latéral";
-
-  if (collapseBtn.dataset.bound === "true") {
-    return;
-  }
-
-  collapseBtn.addEventListener("click", () => {
-    const nextCollapsed = !body.classList.contains("sidebar-collapsed");
-
-    body.classList.toggle("sidebar-collapsed", nextCollapsed);
-    collapseBtn.setAttribute("aria-expanded", nextCollapsed ? "false" : "true");
-    collapseBtn.title = nextCollapsed
-      ? "Déplier le volet latéral"
-      : "Replier le volet latéral";
-
-    localStorage.setItem(storageKey, nextCollapsed ? "1" : "0");
-  });
-
-  collapseBtn.dataset.bound = "true";
-}
+/* SIDEBAR001A
+ * initSidebarCollapse() déplacé vers static/js/sidebar.js.
+ */
 
 function scheduleAnalysisPeriodApply(delay = PERIOD_AUTO_APPLY_DELAY_MS) {
   window.clearTimeout(periodAutoApplyTimer);
@@ -6854,10 +6821,6 @@ function ensurePeriodMiniTimelineMount() {
         <span class="period-mini-timeline-handle period-mini-timeline-handle-start"></span>
         <span class="period-mini-timeline-handle period-mini-timeline-handle-end"></span>
       </div>
-      <div class="period-mini-timeline-labels">
-        <span class="period-mini-timeline-bound-start"></span>
-        <span class="period-mini-timeline-bound-end"></span>
-      </div>
     `;
 
     const valueEl =
@@ -6906,9 +6869,6 @@ function renderPeriodMiniTimeline(selectedStart, selectedEnd) {
   mount.querySelector(".period-mini-timeline-handle-start").style.left = `${leftPct}%`;
   mount.querySelector(".period-mini-timeline-handle-end").style.left = `${Math.min(100, leftPct + widthPct)}%`;
 
-  mount.querySelector(".period-mini-timeline-bound-start").textContent = formatIsoDateForSidebar(totalStart);
-  mount.querySelector(".period-mini-timeline-bound-end").textContent = formatIsoDateForSidebar(totalEnd);
-
   mount.classList.remove("hidden");
 }
 
@@ -6930,7 +6890,7 @@ function ensurePeriodSliderStyles() {
     }
 
     .period-mini-timeline::after {
-      content: "↔ glisser";
+      content: none;
       position: absolute;
       right: 0;
       bottom: 0.04rem;
@@ -7160,7 +7120,18 @@ function bindPeriodMiniTimelineDrag(mount) {
   const track = mount.querySelector(".period-mini-timeline-track");
   if (!track) return;
 
-  mount.title = "Glisser pour déplacer la période en conservant sa durée.";
+  const startHandle = track.querySelector(".period-mini-timeline-handle-start");
+  const endHandle = track.querySelector(".period-mini-timeline-handle-end");
+
+  mount.title = "Glisser pour déplacer la période. Maj + glisser une borne pour modifier le début ou la fin.";
+
+  if (startHandle) {
+    startHandle.title = "Maj + glisser pour modifier le début de la période.";
+  }
+
+  if (endHandle) {
+    endHandle.title = "Maj + glisser pour modifier la fin de la période.";
+  }
 
   track.addEventListener("pointerdown", (event) => {
     if (event.button !== undefined && event.button !== 0) return;
@@ -7173,11 +7144,13 @@ function bindPeriodMiniTimelineDrag(mount) {
 
     const totalDays = sidebarDiffDays(totalStart, totalEnd);
     const currentStartOffset = sidebarDiffDays(totalStart, currentStart);
+    const currentEndOffset = sidebarDiffDays(totalStart, currentEnd);
     const currentDurationDays = sidebarDiffDays(currentStart, currentEnd);
 
     if (
       totalDays === null
       || currentStartOffset === null
+      || currentEndOffset === null
       || currentDurationDays === null
       || totalDays <= 0
     ) {
@@ -7188,37 +7161,185 @@ function bindPeriodMiniTimelineDrag(mount) {
     if (!rect.width) return;
 
     const pointerToDayOffset = (clientX) => {
-      const pct = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const pct = Math.min(
+        1,
+        Math.max(0, (clientX - rect.left) / rect.width)
+      );
+
       return pct * totalDays;
     };
 
-    const target = event.target instanceof Element ? event.target : null;
+    const target = event.target instanceof Element
+      ? event.target
+      : null;
+
+    const isStartHandle = Boolean(
+      target?.closest(".period-mini-timeline-handle-start")
+    );
+
+    const isEndHandle = Boolean(
+      target?.closest(".period-mini-timeline-handle-end")
+    );
+
+    /*
+     * Le redimensionnement doit être volontaire :
+     * Maj + pointeur sur l'une des deux bornes.
+     *
+     * Sans Maj, une poignée se comporte comme le reste de la
+     * sélection : on déplace toute la période.
+     */
+    let dragMode = "move";
+
+    if (event.shiftKey && isStartHandle) {
+      dragMode = "resize-start";
+    } else if (event.shiftKey && isEndHandle) {
+      dragMode = "resize-end";
+    }
+
     const isSelectionDrag = Boolean(
-      target?.closest(".period-mini-timeline-selection, .period-mini-timeline-handle")
+      target?.closest(
+        ".period-mini-timeline-selection, .period-mini-timeline-handle"
+      )
     );
 
     const pointerDayOffset = pointerToDayOffset(event.clientX);
+
     const grabOffset = isSelectionDrag
       ? pointerDayOffset - currentStartOffset
       : currentDurationDays / 2;
 
+    const applyMovePosition = (clientX) => {
+      const maxStartOffset = Math.max(
+        0,
+        totalDays - currentDurationDays
+      );
+
+      const rawStartOffset =
+        pointerToDayOffset(clientX) - grabOffset;
+
+      const startOffset = Math.round(
+        Math.min(
+          maxStartOffset,
+          Math.max(0, rawStartOffset)
+        )
+      );
+
+      const nextStart = sidebarAddDays(
+        totalStart,
+        startOffset
+      );
+
+      const nextEnd = sidebarAddDays(
+        nextStart,
+        currentDurationDays
+      );
+
+      if (!nextStart || !nextEnd) {
+        return null;
+      }
+
+      return {
+        start: nextStart,
+        end: nextEnd
+      };
+    };
+
+    const applyStartResizePosition = (clientX) => {
+      /*
+       * La borne gauche peut aller du début absolu jusqu'à
+       * la borne droite actuelle, sans jamais la dépasser.
+       */
+      const rawOffset = Math.round(
+        pointerToDayOffset(clientX)
+      );
+
+      const startOffset = Math.min(
+        currentEndOffset,
+        Math.max(0, rawOffset)
+      );
+
+      const nextStart = sidebarAddDays(
+        totalStart,
+        startOffset
+      );
+
+      if (!nextStart) {
+        return null;
+      }
+
+      return {
+        start: nextStart,
+        end: currentEnd
+      };
+    };
+
+    const applyEndResizePosition = (clientX) => {
+      /*
+       * La borne droite peut aller de la borne gauche actuelle
+       * jusqu'à la fin absolue disponible.
+       */
+      const rawOffset = Math.round(
+        pointerToDayOffset(clientX)
+      );
+
+      const endOffset = Math.max(
+        currentStartOffset,
+        Math.min(totalDays, rawOffset)
+      );
+
+      const nextEnd = sidebarAddDays(
+        totalStart,
+        endOffset
+      );
+
+      if (!nextEnd) {
+        return null;
+      }
+
+      return {
+        start: currentStart,
+        end: nextEnd
+      };
+    };
+
+    const getNextPeriod = (clientX) => {
+      if (dragMode === "resize-start") {
+        return applyStartResizePosition(clientX);
+      }
+
+      if (dragMode === "resize-end") {
+        return applyEndResizePosition(clientX);
+      }
+
+      return applyMovePosition(clientX);
+    };
+
     const applyPointerPosition = (clientX) => {
-      const maxStartOffset = Math.max(0, totalDays - currentDurationDays);
-      const rawStartOffset = pointerToDayOffset(clientX) - grabOffset;
-      const startOffset = Math.round(Math.min(maxStartOffset, Math.max(0, rawStartOffset)));
+      const nextPeriod = getNextPeriod(clientX);
 
-      const nextStart = sidebarAddDays(totalStart, startOffset);
-      const nextEnd = sidebarAddDays(nextStart, currentDurationDays);
+      if (!nextPeriod) {
+        return;
+      }
 
-      if (!nextStart || !nextEnd) return;
+      const { start: nextStart, end: nextEnd } = nextPeriod;
 
-      syncPeriodInputsFromValues("custom", nextStart, nextEnd);
+      syncPeriodInputsFromValues(
+        "custom",
+        nextStart,
+        nextEnd
+      );
+
       setCustomPeriodFieldsExpanded(true);
       updatePeriodQuickPresetButtons();
 
-      // Mise à jour visuelle immédiate seulement.
-      // Les données ne sont rechargées qu'au relâchement du curseur.
-      renderPeriodDraftDisplay(nextStart, nextEnd);
+      /*
+       * Mise à jour visuelle immédiate uniquement.
+       * Le rechargement des données reste différé au relâchement.
+       */
+      renderPeriodDraftDisplay(
+        nextStart,
+        nextEnd
+      );
     };
 
     const onPointerMove = (moveEvent) => {
@@ -7227,34 +7348,81 @@ function bindPeriodMiniTimelineDrag(mount) {
     };
 
     const onPointerUp = async (upEvent) => {
-      track.classList.remove("period-mini-timeline-dragging");
-      track.releasePointerCapture?.(event.pointerId);
+      track.classList.remove(
+        "period-mini-timeline-dragging",
+        "period-mini-timeline-resizing-start",
+        "period-mini-timeline-resizing-end"
+      );
 
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
+      track.releasePointerCapture?.(
+        event.pointerId
+      );
+
+      window.removeEventListener(
+        "pointermove",
+        onPointerMove
+      );
+
+      window.removeEventListener(
+        "pointerup",
+        onPointerUp
+      );
+
+      window.removeEventListener(
+        "pointercancel",
+        onPointerUp
+      );
 
       applyPointerPosition(upEvent.clientX);
+
       clearPeriodDraftDisplayState();
+
       await applyAnalysisPeriod();
     };
 
     event.preventDefault();
     event.stopPropagation();
 
-    track.classList.add("period-mini-timeline-dragging");
-    track.setPointerCapture?.(event.pointerId);
+    track.classList.add(
+      "period-mini-timeline-dragging"
+    );
+
+    if (dragMode === "resize-start") {
+      track.classList.add(
+        "period-mini-timeline-resizing-start"
+      );
+    }
+
+    if (dragMode === "resize-end") {
+      track.classList.add(
+        "period-mini-timeline-resizing-end"
+      );
+    }
+
+    track.setPointerCapture?.(
+      event.pointerId
+    );
 
     applyPointerPosition(event.clientX);
 
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener(
+      "pointermove",
+      onPointerMove
+    );
+
+    window.addEventListener(
+      "pointerup",
+      onPointerUp
+    );
+
+    window.addEventListener(
+      "pointercancel",
+      onPointerUp
+    );
   });
 
   mount.dataset.periodTimelineDragBound = "true";
 }
-
 
 function updatePeriodHint(text = null) {
   window.requestAnimationFrame(() => {
@@ -7383,6 +7551,8 @@ async function reloadCurrentViewForPeriod() {
     await renderTerritoriesView(true);
   } else if (appState.currentView === "sectors") {
     await renderSectorsView(true);
+  } else if (appState.currentView === "modules") {
+    renderModulesView();
   } else if (appState.currentView === "info") {
     await renderInfoView(false);
   } else if (appState.currentView === "admin") {
@@ -7444,23 +7614,50 @@ function beginPeriodRefreshFeedback(
   if (!indicator) {
     indicator = document.createElement("div");
     indicator.id = "periodRefreshIndicator";
-    indicator.className = "period-refresh-indicator";
     indicator.setAttribute("role", "status");
     indicator.setAttribute("aria-live", "polite");
+  }
+
+  /*
+   * PERIOD-LOADBAR001A
+   * On réutilise le loader transversal des changements de vue
+   * au lieu du toast flottant historique.
+   */
+  indicator.className =
+    "progressive-view-loader period-refresh-progressive-loader";
+
+  indicator.setAttribute(
+    "aria-label",
+    message
+  );
+
+  indicator.innerHTML = `
+    <div
+      class="progressive-view-loader-track"
+      aria-hidden="true"
+    >
+      <span class="progressive-view-loader-bar"></span>
+    </div>
+  `;
+
+  /*
+   * La barre vit entre le titre de page et le contenu de la vue.
+   * Elle reste donc stable même lorsque #content est réhydraté.
+   */
+  const contentNode = document.getElementById("content");
+
+  if (contentNode?.parentNode) {
+    contentNode.parentNode.insertBefore(
+      indicator,
+      contentNode
+    );
+  } else {
     document.body.appendChild(indicator);
   }
 
   indicator.hidden = false;
-  indicator.innerHTML = `
-    <span class="period-refresh-indicator-dot" aria-hidden="true"></span>
-    <span data-period-refresh-message></span>
-  `;
-
-  const messageNode = indicator.querySelector("[data-period-refresh-message]");
-  if (messageNode) {
-    messageNode.textContent = message;
-  }
 }
+
 
 function endPeriodRefreshFeedback() {
   appState.periodRefreshInProgress = false;
@@ -7576,6 +7773,7 @@ const PROGRESSIVE_VIEW_SHELLS = {
 
 function renderProgressiveViewShell(viewKey) {
   cleanupPilotageTrajectoryConnectorsIfLeaving(viewKey);
+
   const shell = PROGRESSIVE_VIEW_SHELLS[viewKey];
   if (!shell) return false;
 
@@ -7583,29 +7781,22 @@ function renderProgressiveViewShell(viewKey) {
   syncSidebarView(viewKey);
   setTitle(shell.pageTitle);
 
-  const sectionCards = shell.sections.map((section) => `
-    <article class="progressive-shell-card">
-      <div class="progressive-shell-card-line progressive-shell-card-line-short"></div>
-      <strong>${section}</strong>
-      <div class="progressive-shell-card-line"></div>
-      <div class="progressive-shell-card-line progressive-shell-card-line-medium"></div>
-    </article>
-  `).join("");
-
   content.innerHTML = `
-    <section class="card progressive-shell-overview">
-      <div class="stat-label">${shell.eyebrow}</div>
-      <h2>${shell.heading}</h2>
-      <p>${shell.description}</p>
-    </section>
-
-    <section class="progressive-shell-grid">
-      ${sectionCards}
-    </section>
+    <div
+      class="progressive-view-loader"
+      role="status"
+      aria-live="polite"
+      aria-label="Chargement de ${escapeHtml(shell.pageTitle)}"
+    >
+      <div class="progressive-view-loader-track" aria-hidden="true">
+        <span class="progressive-view-loader-bar"></span>
+      </div>
+    </div>
   `;
 
   return true;
 }
+
 
 async function runProgressiveViewHydration({
   viewKey,
@@ -7692,6 +7883,11 @@ async function openViewProgressively(viewKey) {
       hydrate: () => renderProsView(false),
       message: "Chargement des constellations interpro…"
     });
+    return;
+  }
+
+  if (viewKey === "modules") {
+    renderModulesView();
     return;
   }
 
@@ -9180,8 +9376,6 @@ async function renderAdministrationView() {
 function renderAnalysisViewTabs({
   className = "",
   ariaLabel = "Navigation interne",
-  title = "",
-  eyebrow = "Vue",
   tabs = [],
   activeKey = "",
   dataAttribute = "data-analysis-tab",
@@ -9191,15 +9385,6 @@ function renderAnalysisViewTabs({
   const safeTabs = Array.isArray(tabs) ? tabs : [];
   const resolvedActiveKey = activeKey || safeTabs[0]?.key || "";
   const navClasses = ["analysis-view-tabs", className].filter(Boolean).join(" ");
-
-  const titleHtml = title
-    ? `
-      <div class="analysis-view-tabs-title" aria-hidden="true">
-        <span>${escapeHtml(eyebrow)}</span>
-        <strong>${escapeHtml(title)}</strong>
-      </div>
-    `
-    : "";
 
   const buttonsHtml = safeTabs.map((tab) => {
     const key = String(tab.key || "");
@@ -9226,7 +9411,6 @@ function renderAnalysisViewTabs({
 
   return `
     <nav class="${escapeHtml(navClasses)}" aria-label="${escapeHtml(ariaLabel)}">
-      ${titleHtml}
       <div class="analysis-view-tabs-scroll" role="tablist">
         ${buttonsHtml}
       </div>
@@ -9234,193 +9418,9 @@ function renderAnalysisViewTabs({
   `;
 }
 
-function buildDevicePrivateAccountsInsightHtml(stats) {
-  const integerFr = (value) => Number(value || 0).toLocaleString("fr-FR", {
-    maximumFractionDigits: 0
-  });
-
-  const percentageFr = (value) => Number(value || 0).toLocaleString("fr-FR", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2
-  });
-
-  const totalTransactions = Number(stats?.nb_transactions_device_private_accounts || 0);
-
-  if (!totalTransactions) {
-    return "";
-  }
-
-  const activeAccounts = Number(stats?.nb_device_private_accounts_active || 0);
-  const totalVolume = Number(stats?.volume_device_private_accounts || 0);
-  const activityTransactions = Number(stats?.nb_transactions_device_private_activity || 0);
-  const activityVolume = Number(stats?.volume_device_private_activity || 0);
-  const operationsTransactions = Number(stats?.nb_transactions_device_private_operations || 0);
-  const operationsVolume = Number(stats?.volume_device_private_operations || 0);
-  const shareTransactions = Number(stats?.share_device_private_activity_transactions_pct || 0);
-  const shareVolume = Number(stats?.share_device_private_activity_volume_pct || 0);
-
-  return `
-    <details class="card device-private-accounts-disclosure">
-      <summary class="device-private-accounts-disclosure-summary">
-        <span class="device-private-accounts-disclosure-kicker">Zoom complémentaire</span>
-        <strong>Des comptes particuliers liés à un dispositif ponctuel</strong>
-        <span class="device-private-accounts-disclosure-hint">Déplier</span>
-      </summary>
-
-      <div class="device-private-accounts-disclosure-body">
-        <section class="device-private-accounts-overview">
-      <div class="device-private-accounts-header">
-        <p class="device-private-accounts-intro">
-          Sur cette période, MLCFlux repère des comptes particuliers associés à un usage spécifique ou temporaire.
-          Ils participent bien à l’activité économique lorsqu’ils paient des professionnels,
-          mais leur logique n’est pas tout à fait celle des particuliers ordinaires.
-          Ce focus permet donc de les lire à part, sans les confondre avec la dynamique générale.
-        </p>
-      </div>
-
-      <details class="device-private-accounts-helper">
-        <summary>Comment lire ce focus&nbsp;?</summary>
-        <div class="device-private-accounts-helper-content">
-          <p>
-            Ces comptes apparaissent lorsqu’un événement, un projet ou un dispositif particulier
-            mobilise ponctuellement la Gonette numérique. Ils peuvent provoquer un pic de transactions
-            sur une période donnée, sans traduire à eux seuls une évolution durable des usages ordinaires.
-          </p>
-          <p>
-            Les paiements vers les professionnels restent comptés dans l’activité économique.
-            Les mouvements périphériques — par exemple des opérations liées à la clôture ou au fonctionnement du dispositif —
-            sont isolés dans la dernière carte.
-          </p>
-        </div>
-      </details>
-
-      <div class="activity-flow-grid device-private-accounts-grid">
-        <article class="activity-flow-card device-private-accounts-card">
-          <div class="activity-flow-heading">
-            <span class="activity-flow-code">UD</span>
-            <h4>Qui est concerné&nbsp;?</h4>
-          </div>
-          <p class="activity-flow-description">
-            Les comptes de dispositif effectivement actifs sur la période sélectionnée.
-          </p>
-          <div class="activity-flow-metrics">
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Comptes actifs</span>
-              <strong>${integerFr(activeAccounts)}</strong>
-            </div>
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Transactions</span>
-              <strong>${integerFr(totalTransactions)}</strong>
-            </div>
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Volume</span>
-              <strong>${euro(totalVolume)}</strong>
-            </div>
-          </div>
-        </article>
-
-        <article class="activity-flow-card device-private-accounts-card">
-          <div class="activity-flow-heading">
-            <span class="activity-flow-code">UD→éco</span>
-            <h4>Ce qui nourrit l’activité</h4>
-          </div>
-          <p class="activity-flow-description">
-            Les transactions de ces comptes réellement intégrées à l’activité économique centrale.
-          </p>
-          <div class="activity-flow-metrics">
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Transactions d’activité</span>
-              <strong>${integerFr(activityTransactions)}</strong>
-            </div>
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Volume d’activité</span>
-              <strong>${euro(activityVolume)}</strong>
-            </div>
-          </div>
-        </article>
-
-        <article class="activity-flow-card device-private-accounts-card">
-          <div class="activity-flow-heading">
-            <span class="activity-flow-code">Part</span>
-            <h4>Leur poids sur la période</h4>
-          </div>
-          <p class="activity-flow-description">
-            La place de ces comptes dans l’ensemble de l’activité économique retenue.
-          </p>
-          <div class="activity-flow-metrics">
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Part des transactions</span>
-              <strong>${percentageFr(shareTransactions)} %</strong>
-            </div>
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Part du volume</span>
-              <strong>${percentageFr(shareVolume)} %</strong>
-            </div>
-          </div>
-        </article>
-
-        <article class="activity-flow-card device-private-accounts-card">
-          <div class="activity-flow-heading">
-            <span class="activity-flow-code">Hors éco</span>
-            <h4>Mouvements périphériques</h4>
-          </div>
-          <p class="activity-flow-description">
-            Les opérations impliquant ces comptes mais non retenues comme paiements économiques centraux.
-          </p>
-          <div class="activity-flow-metrics">
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Transactions</span>
-              <strong>${integerFr(operationsTransactions)}</strong>
-            </div>
-            <div class="activity-flow-metric">
-              <span class="activity-flow-metric-label">Volume</span>
-              <strong>${euro(operationsVolume)}</strong>
-            </div>
-          </div>
-        </article>
-      </div>
-        </section>
-      </div>
-    </details>
-  `;
-}
-
-function mountDevicePrivateAccountsInsight(stats) {
-  const html = buildDevicePrivateAccountsInsightHtml(stats);
-
-  document.getElementById("devicePrivateAccountsInsightMount")?.remove();
-
-  if (!html) {
-    return;
-  }
-
-  const statsPanels = [...document.querySelectorAll(".stats-tab-panel")];
-
-  const activityPanel = statsPanels.find((panel) => {
-    const text = String(panel.textContent || "");
-    return text.includes("Activité économique");
-  });
-
-  const fallbackPanel =
-    document.querySelector('[data-stats-panel="activity"]')
-    || document.querySelector('[data-stats-tab-panel="activity"]')
-    || activityPanel;
-
-  const targetPanel = activityPanel || fallbackPanel;
-
-  if (!targetPanel) {
-    console.warn("Bloc comptes particuliers de dispositif : panneau activité introuvable.");
-    return;
-  }
-
-  const mount = document.createElement("div");
-  mount.id = "devicePrivateAccountsInsightMount";
-  mount.innerHTML = html;
-
-  // Le bloc est volontairement placé tout en bas de l’onglet Activité économique :
-  // il constitue un zoom spécifique, pas un indicateur structurant de premier niveau.
-  targetPanel.appendChild(mount);
-}
+/* STATS-ACTIVITY001A
+ * Focus UD_* déplacé vers static/js/views/stats/activity.js.
+ */
 
 async function renderStatsView(forceReload = false) {
   const preserveVisibleView = shouldPreservePeriodRefreshView("stats", forceReload);
@@ -9453,166 +9453,10 @@ async function renderStatsView(forceReload = false) {
 }
 
 function renderStatsCardsAndCharts(stats, charts) {
-  const integerFr = (value) => Number(value || 0).toLocaleString("fr-FR", {
-    maximumFractionDigits: 0
-  });
-
-  const decimalFr = (value, digits = 2) => Number(value || 0).toLocaleString("fr-FR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits
-  });
-
-  const fluxActivite = stats.flux_activite || {};
-  const flowDefinitions = [
-    {
-      key: "U→P",
-      title: "Particuliers → professionnels",
-      description: "Paiements des particuliers vers les professionnels du réseau."
-    },
-    {
-      key: "P→P",
-      title: "Professionnels → professionnels",
-      description: "Circulation interprofessionnelle de la Gonette numérique."
-    },
-    {
-      key: "P→U",
-      title: "Professionnels → particuliers",
-      description: "Paiements ou reversements des professionnels vers des particuliers."
-    },
-    {
-      key: "U→U",
-      title: "Particuliers → particuliers",
-      description: "Transferts économiques ou monétaires entre particuliers."
-    }
-  ];
-
-  const activityFlowsHtml = flowDefinitions.map((definition) => {
-    const flow = fluxActivite[definition.key] || {};
-    return `
-      <article class="activity-flow-card">
-        <div class="activity-flow-heading">
-          <span class="activity-flow-code">${definition.key}</span>
-          <h4>${definition.title}</h4>
-        </div>
-        <p class="activity-flow-description">${definition.description}</p>
-        <div class="activity-flow-metrics">
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Transactions</span>
-            <strong>${integerFr(flow.nb_transactions)}</strong>
-          </div>
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Volume</span>
-            <strong>${euro(flow.volume_total || 0)}</strong>
-          </div>
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Montant moyen</span>
-            <strong>${euro(flow.montant_moyen || 0)}</strong>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join("");
-
-
-  const circuitInflowDestinations = stats.circuit_inflow_destinations || {};
-  const circuitInflowDefinitions = [
-    {
-      key: "T→U",
-      title: "Vers les particuliers",
-      description: "Alimentations numériques adressées à des comptes particuliers."
-    },
-    {
-      key: "T→P",
-      title: "Vers les professionnels",
-      description: "Alimentations numériques adressées à des comptes professionnels."
-    },
-    {
-      key: "T→T",
-      title: "Résiduel technique",
-      description: "Cas très marginaux d’alimentation technique interne."
-    }
-  ];
-
-  const circuitInflowDestinationsHtml = circuitInflowDefinitions.map((definition) => {
-    const flow = circuitInflowDestinations[definition.key] || {};
-    return `
-      <article class="activity-flow-card">
-        <div class="activity-flow-heading">
-          <span class="activity-flow-code">${definition.key}</span>
-          <h4>${definition.title}</h4>
-        </div>
-        <p class="activity-flow-description">${definition.description}</p>
-        <div class="activity-flow-metrics">
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Opérations</span>
-            <strong>${integerFr(flow.nb_transactions)}</strong>
-          </div>
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Volume</span>
-            <strong>${euro(flow.volume_total || 0)}</strong>
-          </div>
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Montant moyen</span>
-            <strong>${euro(flow.montant_moyen || 0)}</strong>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join("");
-
-  const operationsOperatorProfiles = stats.operations_operator_profiles || {};
-  const operationsOperatorProfileDefinitions = [
-    {
-      key: "P0000_involved",
-      code: "P0000",
-      title: "Compte opérateur historique",
-      description: "Opérations impliquant le compte P0000."
-    },
-    {
-      key: "P9999_involved",
-      code: "P9999",
-      title: "Compte de collecte mensualisée",
-      description: "Opérations impliquant le compte P9999."
-    },
-    {
-      key: "P0000_P9999_bridge",
-      code: "P0000 ↔ P9999",
-      title: "Flux entre comptes opérateurs",
-      description: "Opérations reliant directement P0000 et P9999."
-    }
-  ];
-
-  const operationsOperatorProfilesHtml = operationsOperatorProfileDefinitions.map((definition) => {
-    const profile = operationsOperatorProfiles[definition.key] || {};
-    return `
-      <article class="activity-flow-card">
-        <div class="activity-flow-heading">
-          <span class="activity-flow-code">${definition.code}</span>
-          <h4>${definition.title}</h4>
-        </div>
-        <p class="activity-flow-description">${definition.description}</p>
-        <div class="activity-flow-metrics">
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Opérations</span>
-            <strong>${integerFr(profile.nb_transactions || 0)}</strong>
-          </div>
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Volume</span>
-            <strong>${euro(profile.volume_total || 0)}</strong>
-          </div>
-          <div class="activity-flow-metric">
-            <span class="activity-flow-metric-label">Montant moyen</span>
-            <strong>${euro(profile.montant_moyen || 0)}</strong>
-          </div>
-        </div>
-      </article>
-    `;
-  }).join("");
 
   content.innerHTML = `
     ${renderAnalysisViewTabs({
       className: "pro-tabs stats-tabs",
-      title: "Statistiques globales",
       ariaLabel: "Sections des statistiques globales",
       dataAttribute: "data-stats-tab",
       activeKey: "activity",
@@ -9624,277 +9468,19 @@ function renderStatsCardsAndCharts(stats, charts) {
       ]
     })}
 
-    <section class="card analysis-view-masthead stats-analysis-masthead">
-      <div class="analysis-view-masthead-main">
-        <div class="stat-label">Lecture globale des flux</div>
-        <h2>Ce qui circule, ce qui entre, ce qui sort — et ce que cela raconte du circuit.</h2>
-        <p>
-          Cette vue pose le cadre transversal de MLCFlux. Elle distingue l’activité économique centrale,
-          les alimentations et sorties, les opérations associatives ou techniques, puis les repères de masse
-          monétaire et de garanties.
-        </p>
-      </div>
+    ${renderStatsActivityTab(stats)}
 
-      <aside class="analysis-view-masthead-aside">
-        <div class="analysis-view-masthead-kpi">
-          <strong>4 lectures</strong>
-          <span>Activité, circuit, opérations et repères monétaires.</span>
-        </div>
+    ${renderStatsCircuitTab(stats)}
 
-        <div class="analysis-view-masthead-note">
-          Commencer par l’activité économique, puis élargir le regard pour comprendre la structure complète
-          de la période analysée.
-        </div>
-      </aside>
-    </section>
+    ${renderStatsOperationsTab(stats)}
 
-    <section class="stats-tab-panel" data-stats-panel="activity">
-      <div class="grid activity-kpi-grid">
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Transactions économiques",
-            "Nombre de transactions retenues dans le périmètre d’activité économique centrale, hors opérations associatives ou techniques."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_transactions_activite_economique)}</div>
-          <div class="stat-subtext">Périmètre structurel de l’activité</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Volume d’activité",
-            "Somme des montants des transactions économiques retenues sur la période sélectionnée."
-          )}
-          <div class="stat-value">${euro(stats.volume_activite_economique || 0)}</div>
-          <div class="stat-subtext">${euro(stats.volume_moyen_par_jour || 0)} par jour en moyenne</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Montant moyen par transaction",
-            "Volume total de l’activité économique divisé par le nombre de transactions économiques retenues."
-          )}
-          <div class="stat-value">${euro(stats.montant_moyen_activite || 0)}</div>
-          <div class="stat-subtext">Sur l’ensemble de l’activité retenue</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Transactions moyennes par jour",
-            "Nombre moyen de transactions économiques par jour calendaire couvert par la période d’activité."
-          )}
-          <div class="stat-value">${decimalFr(stats.moyenne_transactions_par_jour || 0)}</div>
-          <div class="stat-subtext">${integerFr(stats.nb_jours_periode_activite || 0)} jours calendaires</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Acteurs impliqués",
-            "Nombre d’acteurs distincts apparaissant dans l’activité économique centrale sur la période."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_acteurs_activite || 0)}</div>
-          <div class="stat-subtext">
-            ${integerFr(stats.nb_acteurs_particuliers || 0)} particuliers ·
-            ${integerFr(stats.nb_acteurs_professionnels || 0)} professionnels
-          </div>
-        </div>
-      </div>
-
-      <div id="globalStatsOverviewCharts"></div>
-
-      <section class="card activity-flow-overview">
-        <div class="activity-flow-overview-header">
-          <h3>Principaux flux de l’activité économique</h3>
-          <p>
-            Les quatre flux structurants entre particuliers et professionnels.
-            Les flux atypiques restent inclus dans le total d’activité mais seront documentés séparément.
-          </p>
-        </div>
-        <div class="activity-flow-grid">
-          ${activityFlowsHtml}
-        </div>
-      </section>
-
-      <div id="activityStatsCharts"></div>
-    </section>
-
-    <section class="stats-tab-panel hidden" data-stats-panel="circuit">
-      <div class="grid circuit-kpi-grid">
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Opérations d’alimentation",
-            "Nombre d’opérations qui ajoutent des Gonettes numériques au circuit sur la période."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_alimentations_circuit || 0)}</div>
-          <div class="stat-subtext">${euro(stats.montant_moyen_alimentation || 0)} par opération en moyenne</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Volume alimenté",
-            "Montant total de Gonettes numériques entrées dans le circuit pendant la période."
-          )}
-          <div class="stat-value">${euro(stats.volume_alimente_circuit || 0)}</div>
-          <div class="stat-subtext">Entrées de Gonettes numériques sur la période</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Opérations de sortie",
-            "Nombre d’opérations qui retirent des Gonettes numériques du circuit, notamment les reconversions."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_sorties_circuit || 0)}</div>
-          <div class="stat-subtext">${euro(stats.montant_moyen_sortie || 0)} par opération en moyenne</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Volume sorti",
-            "Montant total de Gonettes numériques sorties du circuit pendant la période."
-          )}
-          <div class="stat-value">${euro(stats.volume_sorti_circuit || 0)}</div>
-          <div class="stat-subtext">Reconversions / sorties professionnelles</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Écart net entrées – sorties",
-            "Différence entre le volume alimenté et le volume sorti sur la période ; il s’agit d’un flux net, pas d’un stock."
-          )}
-          <div class="stat-value">${euro(stats.ecart_net_circuit || 0)}</div>
-          <div class="stat-subtext">Indicateur de flux sur la période, pas un stock de monnaie</div>
-        </div>
-      </div>
-
-      <section class="card activity-flow-overview">
-        <div class="activity-flow-overview-header">
-          <h3>Destinataires des alimentations</h3>
-          <p>
-            Répartition structurelle des entrées de Gonettes numériques :
-            vers les particuliers, vers les professionnels, et résidu technique marginal.
-          </p>
-        </div>
-        <div class="activity-flow-grid">
-          ${circuitInflowDestinationsHtml}
-        </div>
-      </section>
-
-      <div id="circuitStatsCharts"></div>
-    </section>
-
-    <section class="stats-tab-panel hidden" data-stats-panel="operations">
-      <div class="grid operations-kpi-grid">
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Opérations associatives / techniques",
-            "Nombre de mouvements classés hors activité économique centrale : gestion, correction, comptes opérateurs ou cas techniques."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_operations_assoc_tech || 0)}</div>
-          <div class="stat-subtext">Tous les mouvements hors activité économique centrale</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Volume associé",
-            "Montant total des opérations associatives ou techniques observées sur la période."
-          )}
-          <div class="stat-value">${euro(stats.volume_operations_assoc_tech || 0)}</div>
-          <div class="stat-subtext">${euro(stats.montant_moyen_operations_assoc_tech || 0)} par opération en moyenne</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Comptes opérateurs",
-            "Mouvements impliquant les comptes P0000 ou P9999, suivis séparément du réseau professionnel marchand."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_operations_operator_accounts || 0)}</div>
-          <div class="stat-subtext">${euro(stats.volume_operations_operator_accounts || 0)} de mouvements impliquant P0000 / P9999</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Particuliers → comptes techniques",
-            "Nombre de flux depuis des comptes particuliers vers des comptes techniques, lus à part de l’activité économique."
-          )}
-          <div class="stat-value">${integerFr(stats.nb_operations_user_to_technical_accounts || 0)}</div>
-          <div class="stat-subtext">${euro(stats.volume_operations_user_to_technical_accounts || 0)} sur la période</div>
-        </div>
-
-        <div class="card stat-card-static">
-          ${statLabelWithHelp(
-            "Montant moyen U→compte technique",
-            "Volume des flux particuliers vers comptes techniques divisé par leur nombre d’opérations."
-          )}
-          <div class="stat-value">${euro(stats.montant_moyen_user_to_technical_accounts || 0)}</div>
-          <div class="stat-subtext">Bloc structurel à lire comme opérations de gestion / correction</div>
-        </div>
-      </div>
-
-      <section class="card activity-flow-overview">
-        <div class="activity-flow-overview-header">
-          <h3>Comptes opérateurs P0000 et P9999</h3>
-          <p>
-            Ces comptes concentrent les flux associatifs ou techniques exclus de l’activité économique centrale.
-            Ils sont présentés séparément car leur rôle et leur structure de transactions diffèrent nettement.
-          </p>
-        </div>
-        <div class="activity-flow-grid">
-          ${operationsOperatorProfilesHtml}
-        </div>
-      </section>
-
-      <section class="card activity-flow-overview operations-technical-flow-overview">
-        <div class="activity-flow-overview-header">
-          <h3>Flux particuliers vers comptes techniques</h3>
-          <p>
-            Cette famille regroupe structurellement les flux <strong>U→T</strong>.
-            L’audit des libellés montre qu’il s’agit très majoritairement d’annulations,
-            avoirs, clôtures ou corrections, mais la classification affichée ici ne dépend pas des libellés libres.
-          </p>
-        </div>
-
-        <div class="activity-flow-grid operations-technical-flow-grid">
-          <article class="activity-flow-card">
-            <div class="activity-flow-heading">
-              <span class="activity-flow-code">U→T</span>
-              <h4>Particuliers vers compte technique</h4>
-            </div>
-            <p class="activity-flow-description">
-              Mouvements sortant d’un compte particulier vers l’acteur technique.
-              Ce bloc doit être lu à part de l’activité économique.
-            </p>
-            <div class="activity-flow-metrics">
-              <div class="activity-flow-metric">
-                <span class="activity-flow-metric-label">Opérations</span>
-                <strong>${integerFr(stats.nb_operations_user_to_technical_accounts || 0)}</strong>
-              </div>
-              <div class="activity-flow-metric">
-                <span class="activity-flow-metric-label">Volume</span>
-                <strong>${euro(stats.volume_operations_user_to_technical_accounts || 0)}</strong>
-              </div>
-              <div class="activity-flow-metric">
-                <span class="activity-flow-metric-label">Montant moyen</span>
-                <strong>${euro(stats.montant_moyen_user_to_technical_accounts || 0)}</strong>
-              </div>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <div id="operationsStatsCharts"></div>
-    </section>
-
-    <section class="stats-tab-panel hidden" data-stats-panel="monetary">
-      <div id="monetaryIndicatorsTab">
-        <div class="card">
-          Chargement des indicateurs de masse monétaire et de garanties...
-        </div>
-      </div>
-    </section>
+    ${renderStatsMonetaryTab()}
   `;
   mountDevicePrivateAccountsInsight(stats);
 
   bindStatsTabs();
   renderGlobalStatsChartsFromSeries(charts);
+  renderStatsActivityKpiSparklines(charts);
   renderMonetaryIndicatorsTab();
 }
 
@@ -14425,10 +14011,42 @@ async function renderMonetaryPilotageView(forceReload = false) {
       destroyMonetaryPilotageCharts();
     }
 
+    const pilotageViewContext = {
+      previousSummary,
+      flow,
+      reference,
+      previousData,
+      pilotageSeriesForCharts,
+      holdingsReference,
+      holdingsClosing,
+      holdingsReactivation,
+      circulation,
+      entryExit,
+      retentionYield,
+      guaranteeCoverage,
+      reconciliation,
+      coverage,
+      internalReuseGlobal,
+      internalReuseProfessionals,
+      periodLm3,
+      pilotagePartialMonthNote,
+      pilotageReuseYearlyFootnote,
+      pilotageLm3YearlyFootnote,
+      holdingsActive30Bucket,
+      holdingsDormant31To90Bucket,
+      holdingsDormant91To180Bucket,
+      holdingsDormantGt180Bucket,
+      holdingsDormantGt90Stock,
+      holdingsDormantGt90Share,
+      holdingsPartialMonthNote,
+      holdingsPeriodNotice,
+      pilotagePeriodNotice,
+      data,
+    };
+
     content.innerHTML = `
       ${renderAnalysisViewTabs({
         className: "stats-tabs pilotage-tabs",
-        title: "Pilotage monétaire",
         ariaLabel: "Lectures du pilotage monétaire",
         dataAttribute: "data-pilotage-tab",
         activeKey: "summary",
@@ -14440,929 +14058,15 @@ async function renderMonetaryPilotageView(forceReload = false) {
         ]
       })}
 
-      <section class="card pilotage-overview-card analysis-view-masthead pilotage-analysis-masthead">
-        <div class="analysis-view-masthead-main pilotage-overview-header pilotage-overview-header-refined">
-          <div class="stat-label">Analyse croisée Odoo × Cyclos</div>
-          <h2>La Gonette numérique circule. Mais que raconte vraiment son mouvement&nbsp;?</h2>
-          <p>
-            Cette lecture croise les <strong>flux Cyclos</strong> et les <strong>stocks comptables Odoo</strong>
-            pour distinguer ce qui <strong>entre</strong>, ce qui <strong>circule</strong>,
-            ce qui <strong>s’ancre</strong> et ce qui reste <strong>à remobiliser</strong>.
-          </p>
-        </div>
+      ${renderPilotageMasthead(pilotageViewContext)}
 
-        <aside class="analysis-view-masthead-aside">
-          <div class="analysis-view-masthead-kpi">
-            <strong>Stocks × flux</strong>
-            <span>Une lecture croisée entre circulation numérique et repères comptables.</span>
-          </div>
+      ${renderPilotageSummaryTab(pilotageViewContext)}
 
-          <div class="analysis-view-masthead-note">
-            La synthèse pose les ratios clés. Les onglets suivants approfondissent la circulation,
-            les garanties et la détention.
-          </div>
-        </aside>
+      ${renderPilotageCirculationTab(pilotageViewContext)}
 
-        <div class="analysis-view-masthead-period">
-          ${pilotagePeriodNotice}
-        </div>
-      </section>
+      ${renderPilotageFlowsTab(pilotageViewContext)}
 
-      <section class="pilotage-tab-panel" data-pilotage-panel="summary">
-        <section class="pilotage-primary-kpi-grid pilotage-instrument-grid">
-          ${buildPilotageInstrumentCard({
-            helpKey: "annualizedRotation",
-            label: "Rotation économique annualisée",
-            valueHtml: formatPilotageMultiple(circulation.annualized_economic_activity_intensity_indicative) + " <span>/ an</span>",
-            deltaHtml: buildPilotageDeltaLine({
-              currentValue: circulation.annualized_economic_activity_intensity_indicative,
-              previousValue: getPilotageNestedValue(previousData, "pilotage_metrics.circulation.annualized_economic_activity_intensity_indicative"),
-              mode: "absolute",
-              unit: "×",
-              digits: 2
-            }),
-            subtext: formatPilotageMultiple(circulation.economic_activity_intensity)
-              + " sur la période · activité économique / masse numérique moyenne",
-            badgeLabel: "Repère : période affichée",
-            badgeTone: "history",
-            badgeTooltip: getPilotageReferenceTypeTooltip(data.benchmarks || {}, "displayed_period"),
-            gaugeHtml: buildPilotageGaugeFromSeries({
-              items: pilotageSeriesForCharts,
-              key: "annualized_economic_activity_intensity_indicative",
-              currentValue: circulation.annualized_economic_activity_intensity_indicative,
-              formatter: formatPilotageMultiple
-            }),
-            sparklineHtml: buildPilotageSparkline({
-              items: pilotageSeriesForCharts,
-              key: "annualized_economic_activity_intensity_indicative",
-              label: "Tendance mensuelle de la rotation économique annualisée"
-            }),
-            insightHtml: "Lecture relative : intensité située par rapport aux mois disponibles."
-          })}
-
-          ${buildPilotageInstrumentCard({
-            helpKey: "netInflowRetention",
-            label: "Entrées conservées après sorties des alimentations",
-            valueHtml: formatPilotagePercent(retentionYield.net_inflow_retention_rate),
-            deltaHtml: buildPilotageDeltaLine({
-              currentValue: retentionYield.net_inflow_retention_rate,
-              previousValue: getPilotageNestedValue(previousData, "pilotage_metrics.retention_and_yield.net_inflow_retention_rate"),
-              mode: "points",
-              digits: 1
-            }),
-            subtext: "Part nette des Gonettes alimentées qui restent dans le circuit sur la période",
-            badgeLabel: "Repère : enquête nationale",
-            badgeTone: "national",
-            badgeTooltip: getPilotageReferenceTypeTooltip(data.benchmarks || {}, "national_survey"),
-            gaugeHtml: buildPilotageLinearGauge({
-              value: retentionYield.net_inflow_retention_rate,
-              min: -0.25,
-              max: 0.5,
-              marker: 0.132,
-              scaleStart: "-25 %",
-              scaleEnd: "+50 %",
-              markerLabel: "Repère national 2022 indicatif : 13,2 % de rétention apparente"
-            }),
-            sparklineHtml: buildPilotageSparkline({
-              items: pilotageSeriesForCharts,
-              key: "net_inflow_retention_rate",
-              label: "Tendance mensuelle de la rétention nette"
-            }),
-            insightHtml: "Repère indicatif : les définitions et périodes doivent rester comparables."
-          })}
-
-          ${buildPilotageInstrumentCard({
-            helpKey: "economicActivityPerOutflow",
-            label: "Activité générée pour 1 G sorti",
-            valueHtml: formatPilotageGonetteYield(retentionYield.economic_activity_per_outflow),
-            deltaHtml: buildPilotageDeltaLine({
-              currentValue: retentionYield.economic_activity_per_outflow,
-              previousValue: getPilotageNestedValue(previousData, "pilotage_metrics.retention_and_yield.economic_activity_per_outflow"),
-              mode: "yield",
-              unit: "G/G",
-              digits: 2
-            }),
-            subtext: "Volume d’activité économique rapporté aux reconversions / sorties",
-            badgeLabel: "Repère : proxy interne",
-            badgeTone: "proxy",
-            badgeTooltip: getPilotageReferenceTypeTooltip(data.benchmarks || {}, "internal_proxy"),
-            gaugeHtml: buildPilotageGaugeFromSeries({
-              items: pilotageSeriesForCharts,
-              key: "economic_activity_per_outflow",
-              currentValue: retentionYield.economic_activity_per_outflow,
-              formatter: formatPilotageGonetteYield
-            }),
-            sparklineHtml: buildPilotageSparkline({
-              items: pilotageSeriesForCharts,
-              key: "economic_activity_per_outflow",
-              label: "Tendance mensuelle de l’activité générée avant sortie"
-            }),
-            insightHtml: "Proxy de rendement avant sortie, distinct d’un LM3 strict."
-          })}
-
-          ${buildPilotageInstrumentCard({
-            helpKey: "apparentReconversionCoverage",
-            label: "Fonds moyen / rythme de sorties des reconversions",
-            valueHtml: formatPilotageThirtyDayPeriods(coverage.apparent_reconversion_coverage_30_day_periods),
-            deltaHtml: buildPilotageDeltaLine({
-              currentValue: coverage.apparent_reconversion_coverage_30_day_periods,
-              previousValue: getPilotageNestedValue(previousData, "pilotage_metrics.reconversion_coverage_proxy.apparent_reconversion_coverage_30_day_periods"),
-              mode: "months",
-              digits: 1
-            }),
-            subtext: formatPilotageDays(coverage.apparent_reconversion_coverage_days)
-              + " au rythme moyen des sorties observées",
-            badgeLabel: "Repère : prudence interne",
-            badgeTone: "internal",
-            badgeTooltip: getPilotageReferenceTypeTooltip(data.benchmarks || {}, "internal_caution"),
-            gaugeHtml: buildPilotageGaugeFromSeries({
-              items: pilotageSeriesForCharts,
-              key: "apparent_reconversion_coverage_30_day_periods",
-              currentValue: coverage.apparent_reconversion_coverage_30_day_periods,
-              formatter: formatPilotageThirtyDayPeriods
-            }),
-            sparklineHtml: buildPilotageSparkline({
-              items: pilotageSeriesForCharts,
-              key: "apparent_reconversion_coverage_30_day_periods",
-              label: "Tendance mensuelle de la couverture apparente"
-            }),
-            insightHtml: "Robustesse apparente : repère de pilotage, pas ratio bancaire."
-          })}
-        </section>
-
-        ${buildPilotageReferenceLegend(data.benchmarks || {})}
-
-        ${buildPilotageTrajectoryDigest(data, previousData, previousSummary?.period)}
-
-        ${buildPilotageSummaryReading({
-          flow,
-          reference,
-          retentionYield,
-          coverage
-        })}
-
-        ${buildPilotageFlowBalanceCard(flow)}
-
-        <section class="card pilotage-context-card pilotage-reference-visual-card">
-          <div class="pilotage-section-heading">
-            <h3>Grandeurs de référence de la période</h3>
-            <p>
-              Les valeurs brutes sont regroupées par fonction : circulation, flux d’entrée/sortie, garantie.
-            </p>
-          </div>
-
-          <div class="pilotage-reference-visual-grid">
-            ${buildPilotageReferenceVisualItem({
-              helpKey: "economicActivityVolume",
-              group: "Circulation",
-              label: "Activité économique",
-              valueHtml: gonettes(flow.economic_activity_volume || 0),
-              subtext: `${(flow.economic_activity_transaction_count || 0).toLocaleString("fr-FR")} transactions économiques`,
-              barValue: flow.economic_activity_volume || 0,
-              barMax: Math.max(
-                Number(flow.economic_activity_volume || 0),
-                Number(reference.average_numeric_mass || 0),
-                1
-              ),
-              barTone: "activity",
-              barLabel: `${formatPilotageMultiple(getPilotageSafeRatio(flow.economic_activity_volume, reference.average_numeric_mass))} la masse moyenne`
-            })}
-
-            ${buildPilotageReferenceVisualItem({
-              helpKey: "averageNumericMass",
-              group: "Socle monétaire",
-              label: "Masse numérique moyenne",
-              valueHtml: gonettes(reference.average_numeric_mass || 0),
-              subtext: `${(reference.day_count || 0).toLocaleString("fr-FR")} jours couverts`,
-              barValue: reference.average_numeric_mass || 0,
-              barMax: Math.max(
-                Number(flow.economic_activity_volume || 0),
-                Number(reference.average_numeric_mass || 0),
-                1
-              ),
-              barTone: "stock",
-              barLabel: "stock moyen disponible"
-            })}
-
-            ${buildPilotageReferenceVisualItem({
-              helpKey: "inflowVolume",
-              group: "Flux",
-              label: "Alimentations",
-              valueHtml: gonettes(flow.inflow_volume || 0),
-              subtext: `${(flow.inflow_transaction_count || 0).toLocaleString("fr-FR")} opérations`,
-              barValue: flow.inflow_volume || 0,
-              barMax: Math.max(
-                Number(flow.inflow_volume || 0),
-                Number(flow.outflow_volume || 0),
-                1
-              ),
-              barTone: "inflow",
-              barLabel: "base entrante"
-            })}
-
-            ${buildPilotageReferenceVisualItem({
-              helpKey: "outflowVolume",
-              group: "Flux",
-              label: "Sorties",
-              valueHtml: gonettes(flow.outflow_volume || 0),
-              subtext: `${(flow.outflow_transaction_count || 0).toLocaleString("fr-FR")} opérations`,
-              barValue: flow.outflow_volume || 0,
-              barMax: Math.max(
-                Number(flow.inflow_volume || 0),
-                Number(flow.outflow_volume || 0),
-                1
-              ),
-              barTone: "outflow",
-              barLabel: `${formatPilotagePercent(getPilotageSafeRatio(flow.outflow_volume, flow.inflow_volume))} des alimentations`
-            })}
-
-            ${buildPilotageReferenceVisualItem({
-              helpKey: "netFlowPressure",
-              group: "Flux",
-              label: "Solde net",
-              valueHtml: formatPilotageSignedGonettes(flow.net_circuit_flow || 0),
-              subtext: "alimentations − sorties",
-              barValue: Math.abs(Number(flow.net_circuit_flow || 0)),
-              barMax: Math.max(
-                Math.abs(Number(flow.net_circuit_flow || 0)),
-                Number(flow.inflow_volume || 0),
-                1
-              ),
-              barTone: Number(flow.net_circuit_flow || 0) >= 0 ? "net-positive" : "net-negative",
-              barLabel: `${formatPilotagePercent(getPilotageSafeRatio(Math.abs(Number(flow.net_circuit_flow || 0)), flow.inflow_volume))} des alimentations`,
-              emphasis: true
-            })}
-
-            ${buildPilotageReferenceVisualItem({
-              helpKey: "averageNumericGuaranteeFund",
-              group: "Garantie",
-              label: "Fonds de garantie numérique moyen",
-              valueHtml: accountingEuros(reference.average_numeric_guarantee_fund || 0),
-              subtext: "moyenne quotidienne",
-              barValue: reference.average_numeric_guarantee_fund || 0,
-              barMax: Math.max(
-                Number(reference.average_numeric_guarantee_fund || 0),
-                Number(reference.average_numeric_mass || 0),
-                1
-              ),
-              barTone: "guarantee",
-              barLabel: `${formatPilotagePercent(getPilotageSafeRatio(reference.average_numeric_guarantee_fund, reference.average_numeric_mass))} de la masse moyenne`
-            })}
-          </div>
-        </section>
-
-        <aside class="pilotage-method-note">
-          <strong>Point méthodologique.</strong>
-          Ces KPI croisent les <strong>stocks quotidiens Odoo</strong>
-          et les <strong>flux numériques Cyclos</strong> sur une même période effective.
-          Les analyses de détention, de concentration et de masse active / dormante
-          viendront enrichir cette lecture.
-        </aside>
-      </section>
-
-      <section class="pilotage-tab-panel hidden" data-pilotage-panel="circulation">
-        <section class="pilotage-circulation-sequence pilotage-circulation-sequence-core">
-          <section class="pilotage-charts-stack">
-            <article class="card stats-chart-card stats-chart-card-full pilotage-chart-card pilotage-circulation-lead-chart">
-              ${buildStatsChartHeader({
-                chartKey: "pilotageRotation",
-                title: "Rotation économique annualisée",
-                description: "Ce graphe mesure mois par mois l’intensité de circulation de la Gonette numérique : volume d’activité économique rapporté à la masse numérique moyenne, puis annualisé.",
-                supportsMetricToggle: false
-              })}
-
-              <div class="pilotage-chart-frame">
-                <canvas id="pilotageRotationChart"></canvas>
-              </div>
-            </article>
-
-            ${pilotagePartialMonthNote}
-          </section>
-
-          <section class="card pilotage-section-card pilotage-circulation-quality-card">
-            <div class="pilotage-section-heading">
-              <div class="stat-label">Circulation effective</div>
-              <h3>Qualité de circulation</h3>
-              <p>
-                Ces indicateurs complètent la rotation monétaire par une lecture de la densité d’usage
-                et du volume d’activité généré par rapport aux entrées ou aux sorties.
-              </p>
-            </div>
-
-            <div class="pilotage-metric-grid pilotage-quality-grid">
-              <article class="pilotage-metric-card" data-pilotage-help="transactionsPer1000G">
-                <span>Transactions économiques pour 1 000 G</span>
-                <strong>${formatPilotageTxPer1000G(circulation.transaction_intensity_per_1000_g)}</strong>
-                <small>Nombre de paiements économiques rapporté à la masse numérique moyenne</small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="economicActivityPerOutflow">
-                <span>Activité générée pour 1 G sorti</span>
-                <strong>${formatPilotageGonetteYield(retentionYield.economic_activity_per_outflow)}</strong>
-                <small>Indicateur de rendement circulatoire avant sortie</small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="economicActivityPerInflow">
-                <span>Activité générée pour 1 G alimenté</span>
-                <strong>${formatPilotageGonetteYield(retentionYield.economic_activity_per_inflow)}</strong>
-                <small>Rapport entre activité économique et volume d’entrées</small>
-              </article>
-            </div>
-          </section>
-        </section>
-
-        <section class="pilotage-circulation-sequence pilotage-circulation-sequence-reuse">
-          <section class="card pilotage-section-card pilotage-reuse-overview-card">
-            <div class="pilotage-section-heading">
-              <div class="stat-label">Réemploi interne &amp; effet multiplicateur</div>
-              <h3>Capacité moyenne de recirculation économique du réseau</h3>
-              <p>
-                Ces indicateurs mesurent la part des recettes économiques qui est redépensée
-                dans le réseau, puis en déduisent un <strong>multiplicateur interne estimé</strong>.
-                Ils éclairent la qualité d’ancrage économique de la circulation Gonette,
-                au-delà du seul volume d’activité.
-              </p>
-            </div>
-
-            <div class="pilotage-metric-grid pilotage-reuse-grid">
-              <article class="pilotage-metric-card pilotage-reuse-highlight-card" data-pilotage-help="internalMultiplierGlobal">
-                <span>Multiplicateur interne estimé</span>
-                <strong>${formatPilotageMultiple(internalReuseGlobal.internal_multiplier_estimated)}</strong>
-                <small>Réseau global · dérivé de la propension pondérée de réemploi</small>
-              </article>
-
-              <article class="pilotage-metric-card pilotage-reuse-highlight-card" data-pilotage-help="internalReusePropensityGlobal">
-                <span>Propension pondérée de réemploi</span>
-                <strong>${formatPilotagePercent(internalReuseGlobal.weighted_internal_reuse_propensity)}</strong>
-                <small>
-                  ${gonettes(internalReuseGlobal.reused_capped_volume || 0)}
-                  réemployés sur
-                  ${gonettes(internalReuseGlobal.received_volume || 0)}
-                  reçus
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card pilotage-reuse-professional-card" data-pilotage-help="internalReusePropensityProfessionals">
-                <span>Réemploi interne professionnel</span>
-                <strong>${formatPilotagePercent(internalReuseProfessionals.weighted_internal_reuse_propensity)}</strong>
-                <small>Part pondérée des recettes pros réémises dans l’activité économique</small>
-              </article>
-
-              <article class="pilotage-metric-card pilotage-reuse-professional-card" data-pilotage-help="internalMultiplierProfessionals">
-                <span>Multiplicateur professionnel estimé</span>
-                <strong>${formatPilotageMultiple(internalReuseProfessionals.internal_multiplier_estimated)}</strong>
-                <small>Capacité de recirculation associée au réemploi des professionnels</small>
-              </article>
-            </div>
-          </section>
-
-          <section class="pilotage-charts-stack">
-            <article class="card stats-chart-card stats-chart-card-full pilotage-chart-card pilotage-reuse-history-card">
-              ${buildStatsChartHeader({
-                chartKey: "pilotageInternalReuseHistory",
-                title: "Réemploi interne & multiplicateur estimé — trajectoire annuelle",
-                description: "Cette série suit la capacité de recirculation économique du réseau depuis 2019 : propension pondérée de réemploi et multiplicateur interne estimé, pour le réseau global et les professionnels.",
-                supportsMetricToggle: false
-              })}
-
-              <div class="pilotage-chart-frame pilotage-chart-frame-reuse-history">
-                <canvas id="pilotageInternalReuseHistoryChart"></canvas>
-              </div>
-            </article>
-
-            ${pilotageReuseYearlyFootnote}
-          </section>
-        </section>
-
-        <section class="pilotage-circulation-sequence pilotage-circulation-sequence-lm3">
-          <section class="card pilotage-section-card pilotage-lm3-overview-card">
-            <div class="pilotage-section-heading">
-              <div class="stat-label">Injection monétaire &amp; effet LM3</div>
-              <h3>Propagation des Gonettes nouvellement injectées</h3>
-              <p>
-                Le <strong>LM3 estimé</strong> mesure les recettes cumulées générées
-                par les Gonettes converties puis dépensées, en suivant trois vagues
-                successives de circulation. Il complète le multiplicateur interne :
-                l’un décrit la recirculation moyenne du réseau, l’autre la propagation
-                spécifique des injections.
-              </p>
-            </div>
-
-            <aside class="pilotage-lm3-period-note">
-              <strong>Période active.</strong>
-              Les KPI LM3 ci-dessous sont recalculés sur la
-              <strong>période de pilotage active</strong>.
-              Sur une fenêtre courte ou partielle, ils décrivent la propagation
-              observée dans la période sélectionnée ; le graphe annuel offre
-              le repère historique complémentaire.
-            </aside>
-
-            <div class="pilotage-metric-grid pilotage-lm3-grid">
-              <article class="pilotage-metric-card pilotage-lm3-highlight-card" data-pilotage-help="lm3Estimated">
-                <span>LM3 estimé sur la période</span>
-                <strong>${formatPilotageMultiple(periodLm3.lm3_estimated)}</strong>
-                <small>Recettes cumulées après trois vagues d’échanges</small>
-              </article>
-
-              <article class="pilotage-metric-card pilotage-lm3-wave-card" data-pilotage-help="lm3Wave2">
-                <span>Gain de vague 2</span>
-                <strong>+${formatPilotageMultiple(periodLm3.wave_2)}</strong>
-                <small>Réemploi des premiers receveurs de l’injection</small>
-              </article>
-
-              <article class="pilotage-metric-card pilotage-lm3-wave-card" data-pilotage-help="lm3Wave3">
-                <span>Gain de vague 3</span>
-                <strong>+${formatPilotageMultiple(periodLm3.wave_3)}</strong>
-                <small>Propagation supplémentaire au troisième niveau</small>
-              </article>
-
-              <article class="pilotage-metric-card pilotage-lm3-depth-card" data-pilotage-help="lm3P3Actors">
-                <span>Acteurs atteints au 3ᵉ niveau</span>
-                <strong>${Number(periodLm3.p3_actor_count || 0).toLocaleString("fr-FR")}</strong>
-                <small>P3 · profondeur de diffusion de l’injection</small>
-              </article>
-            </div>
-          </section>
-
-          <details class="card pilotage-section-card pilotage-lm3-chains-details" data-lm3-chains-details>
-            <summary class="pilotage-details-summary">
-              <span class="pilotage-details-title">
-                Chaînes de circulation observées jusqu’au 3ᵉ niveau
-              </span>
-              <span class="pilotage-details-cta">Afficher</span>
-            </summary>
-
-            <div class="pilotage-details-body pilotage-lm3-chains-body">
-              <div class="pilotage-section-heading pilotage-details-intro">
-                <p>
-                  Ce tableau agrège des triplets <strong>P1 → P2 → P3</strong>
-                  réellement compatibles avec la période sélectionnée :
-                  P1 a été alimenté, puis a payé P2, puis P2 a payé P3 plus tard.
-                </p>
-              </div>
-
-              <div data-lm3-chains-body>
-                <div class="pilotage-lm3-chains-placeholder">
-                  Ouvre cette section pour charger les chaînes observées.
-                </div>
-              </div>
-            </div>
-          </details>
-
-          <section class="pilotage-charts-stack">
-            <article class="card stats-chart-card stats-chart-card-full pilotage-chart-card pilotage-lm3-history-card">
-              ${buildStatsChartHeader({
-                chartKey: "pilotageLm3History",
-                title: "LM3 estimé — profondeur de propagation des alimentations",
-                description: "Ce graphe décompose le LM3 annuel en trois composantes : dépense initiale, gain de vague 2 et gain de vague 3. Il montre comment les Gonettes nouvellement injectées se propagent dans le réseau.",
-                supportsMetricToggle: false
-              })}
-
-              <div class="pilotage-chart-frame pilotage-chart-frame-lm3-history">
-                <canvas id="pilotageLm3HistoryChart"></canvas>
-              </div>
-            </article>
-
-            ${pilotageLm3YearlyFootnote}
-          </section>
-
-
-        </section>
-      </section>
-
-      <section class="pilotage-tab-panel hidden" data-pilotage-panel="flows">
-        <section class="pilotage-charts-stack">
-          <article class="card stats-chart-card stats-chart-card-full pilotage-chart-card">
-            ${buildStatsChartHeader({
-              chartKey: "pilotageFlowRhythm",
-              title: "Rythme des alimentations et des sorties",
-              description: "Les entrées apparaissent au-dessus de zéro et les sorties en dessous. Les volumes sont ramenés en équivalent 30 jours afin de comparer les mois complets et les mois partiels.",
-              supportsMetricToggle: false
-            })}
-
-            <div class="pilotage-chart-frame">
-              <canvas id="pilotageFlowRhythmChart"></canvas>
-            </div>
-          </article>
-
-          <article class="card stats-chart-card stats-chart-card-full pilotage-chart-card">
-            ${buildStatsChartHeader({
-              chartKey: "pilotageRetention",
-              title: "Entrées conservées après sorties des alimentations",
-              description: "Chaque barre indique la part nette des Gonettes alimentées qui reste dans le circuit : positive lorsque les alimentations dépassent les sorties, négative lorsque les sorties excèdent les entrées.",
-              supportsMetricToggle: false
-            })}
-
-            <div class="pilotage-chart-frame pilotage-chart-frame-compact">
-              <canvas id="pilotageRetentionChart"></canvas>
-            </div>
-          </article>
-
-          ${pilotagePartialMonthNote}
-        </section>
-
-        <section class="pilotage-dashboard-grid">
-          <article class="card pilotage-section-card">
-            <div class="pilotage-section-heading">
-              <h3>Entrées, sorties et rétention</h3>
-              <p>
-                Cette lecture qualifie la capacité du circuit à conserver une partie des Gonettes nouvellement alimentées.
-              </p>
-            </div>
-
-            <div class="pilotage-metric-grid">
-              <article class="pilotage-metric-card" data-pilotage-help="outflowInflowRatio">
-                <span>Sorties / alimentations</span>
-                <strong>${formatPilotagePercent(entryExit.outflow_inflow_ratio)}</strong>
-                <small>
-                  ${gonettes(flow.outflow_volume || 0)}
-                  sortis pour
-                  ${gonettes(flow.inflow_volume || 0)}
-                  alimentés
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="inflowPressure">
-                <span>Pression d’alimentation</span>
-                <strong>${formatPilotageMultiple(entryExit.inflow_pressure)}</strong>
-                <small>
-                  ${formatPilotageMultiple(entryExit.annualized_inflow_pressure_indicative)}
-                  / an, annualisé indicatif
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="outflowPressure">
-                <span>Pression de sortie</span>
-                <strong>${formatPilotageMultiple(entryExit.outflow_pressure)}</strong>
-                <small>
-                  ${formatPilotageMultiple(entryExit.annualized_outflow_pressure_indicative)}
-                  / an, annualisé indicatif
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="netFlowPressure">
-                <span>Flux net relatif à la masse moyenne</span>
-                <strong>${formatPilotageSignedPercent(entryExit.net_flow_pressure)}</strong>
-                <small>
-                  Solde net :
-                  ${formatPilotageSignedGonettes(flow.net_circuit_flow || 0)}
-                </small>
-              </article>
-            </div>
-          </article>
-
-          <article class="card pilotage-section-card">
-            <div class="pilotage-section-heading">
-              <h3>Garantie et robustesse</h3>
-              <p>
-                Ces indicateurs donnent une lecture prudente du rapport entre fonds de garantie, masse numérique et reconversions.
-              </p>
-            </div>
-
-            <div class="pilotage-metric-grid pilotage-robustness-grid">
-              <article class="pilotage-metric-card" data-pilotage-help="averageNumericGuaranteeCoverage">
-                <span>Couverture moyenne du stock numérique</span>
-                <strong>${formatPilotagePercent(guaranteeCoverage.average_numeric_guarantee_coverage_rate)}</strong>
-                <small>
-                  Fonds de garantie numérique moyen / masse numérique moyenne
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="averageDailyOutflow">
-                <span>Sorties quotidiennes moyennes</span>
-                <strong>${gonettes(coverage.average_daily_outflow || 0)}</strong>
-                <small>Reconversions / nombre de jours couverts</small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="apparentReconversionCoverage">
-                <span>Fonds moyen / rythme de sorties détaillée</span>
-                <strong>${formatPilotageDays(coverage.apparent_reconversion_coverage_days)}</strong>
-                <small>
-                  soit
-                  ${formatPilotageThirtyDayPeriods(coverage.apparent_reconversion_coverage_30_day_periods)}
-                  de sorties moyennes
-                </small>
-              </article>
-            </div>
-          </article>
-        </section>
-
-        <details class="card pilotage-section-card pilotage-reconciliation-section pilotage-details-card">
-          <summary class="pilotage-details-summary">
-            <span class="pilotage-details-title">
-              Diagnostic avancé : rapprochement stock numérique ↔ flux Cyclos
-            </span>
-            <span class="pilotage-details-cta">Afficher</span>
-          </summary>
-
-          <div class="pilotage-details-body">
-            <div class="pilotage-section-heading pilotage-details-intro">
-              <p>
-                Cette lecture compare l’évolution du stock numérique observée dans Odoo
-                au solde net des alimentations et sorties identifiées dans Cyclos.
-              </p>
-            </div>
-
-            ${buildPilotageResidualCaution(data)}
-
-            <div class="pilotage-metric-grid pilotage-reconciliation-grid">
-              <article class="pilotage-metric-card" data-pilotage-help="numericStockVariation">
-                <span>Variation du stock numérique</span>
-                <strong>${formatPilotageSignedGonettes(reconciliation.numeric_stock_variation)}</strong>
-                <small>Évolution du stock Odoo sur la période</small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="netCyclosFlow">
-                <span>Flux net Cyclos</span>
-                <strong>${formatPilotageSignedGonettes(reconciliation.net_circuit_flow)}</strong>
-                <small>Alimentations − sorties observées</small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="stockFlowResidual">
-                <span>Résiduel de rapprochement</span>
-                <strong>${formatPilotageSignedGonettes(reconciliation.residual)}</strong>
-                <small>Variation de stock − flux net Cyclos</small>
-              </article>
-            </div>
-          </div>
-        </details>
-      </section>
-
-      <section class="pilotage-tab-panel hidden" data-pilotage-panel="holdings">
-        <section class="card pilotage-section-card pilotage-holdings-overview-card">
-          <div class="pilotage-section-heading">
-            <div class="stat-label">Détention &amp; ancrage</div>
-            <h3>Où la Gonette numérique stationne-t-elle — et reste-t-elle disponible pour circuler ?</h3>
-            <p>
-              Une Gonette dépensée ne disparaît pas : elle change de main.
-              Cet onglet suit où elle stationne — chez les <strong>particuliers</strong>,
-              les <strong>professionnels du réseau</strong> ou les <strong>comptes entreprise Gonette</strong> —
-              puis mesure ce qui reste <strong>mobilisable</strong>, <strong>dormant</strong> ou <strong>réactivé</strong>.
-            </p>
-          </div>
-
-          ${holdingsPeriodNotice}
-
-          <aside class="pilotage-holdings-monetary-reference-pill">
-            <span>Repère comptable</span>
-            <strong>${gonettes(holdingsReference.average_numeric_mass || 0)}</strong>
-            <small>
-              Masse numérique moyenne Odoo · référence des parts affichées ici
-            </small>
-          </aside>
-
-          <div class="pilotage-holdings-story-step pilotage-holdings-story-step-opening">
-            <span>1</span>
-            <div>
-              <h3>Où stationne la Gonette numérique ?</h3>
-              <p>
-                Ces trois familles de comptes donnent la première lecture de la détention numérique sur la période.
-              </p>
-            </div>
-          </div>
-
-          <div class="pilotage-metric-grid pilotage-holdings-category-grid">
-            <article class="pilotage-metric-card pilotage-holdings-highlight-card pilotage-holdings-category-card pilotage-holdings-category-users" data-pilotage-help="holdingsAverageUserStock">
-              <span>Stock particulier moyen</span>
-              <strong>${gonettes(holdingsReference.average_positive_user_stock || 0)}</strong>
-              <small>
-                ${formatPilotagePercent(holdingsReference.average_user_stock_share_of_numeric_mass)}
-                de la masse numérique moyenne
-              </small>
-            </article>
-
-            <article class="pilotage-metric-card pilotage-holdings-highlight-card pilotage-holdings-category-card pilotage-holdings-category-professionals" data-pilotage-help="holdingsAverageProfessionalNetworkStock">
-              <span>Stock professionnels du réseau moyen</span>
-              <strong>${gonettes(holdingsReference.average_positive_professional_network_stock || 0)}</strong>
-              <small>
-                ${formatPilotagePercent(holdingsReference.average_professional_network_stock_share_of_numeric_mass)}
-                de la masse numérique moyenne · hors P0000 / P9999
-              </small>
-            </article>
-
-            <article class="pilotage-metric-card pilotage-holdings-category-card" data-pilotage-help="holdingsAverageGonetteBusinessAccountsStock">
-              <span>Stock comptes association / opérateurs</span>
-              <strong>${
-                Number(holdingsReference.operator_professional_refs_count || 0) > 0
-                  ? gonettes(holdingsReference.average_positive_operator_professional_stock || 0)
-                  : "—"
-              }</strong>
-              <small>
-                ${
-                  Number(holdingsReference.operator_professional_refs_count || 0) > 0
-                    ? formatPilotagePercent(holdingsReference.average_operator_professional_stock_share_of_numeric_mass)
-                    : "Non configuré pour cette instance"
-                }
-              </small>
-            </article>
-
-            <article class="pilotage-metric-card pilotage-holdings-category-card" data-pilotage-help="holdingsUnventilatedNumericMass">
-              <span>Reste non ventilé / technique</span>
-              <strong>${
-                holdingsReference.average_unventilated_numeric_mass !== null
-                && holdingsReference.average_unventilated_numeric_mass !== undefined
-                  ? gonettes(holdingsReference.average_unventilated_numeric_mass)
-                  : "—"
-              }</strong>
-              <small>
-                ${
-                  holdingsReference.average_unventilated_numeric_mass_share_of_numeric_mass !== null
-                  && holdingsReference.average_unventilated_numeric_mass_share_of_numeric_mass !== undefined
-                    ? formatPilotagePercent(holdingsReference.average_unventilated_numeric_mass_share_of_numeric_mass)
-                    : "Écart non calculable"
-                }
-              </small>
-            </article>
-
-          </div>
-
-          <div class="pilotage-holdings-ownership-context">
-              <span>À la clôture</span>
-              <strong>${formatPilotageInteger(holdingsClosing.users_positive || 0)} particuliers à solde positif</strong>
-              <small>${gonettes(holdingsClosing.positive_user_stock || 0)} détenues</small>
-            </div>
-
-            </section>
-
-                  <section class="pilotage-charts-stack">
-            <div class="pilotage-holdings-story-step">
-              <span>2</span>
-              <div>
-                <h3>Comment cette détention se répartit-elle et évolue-t-elle ?</h3>
-                <p>
-                  La composition situe les grandes parts de masse ; les stocks moyens montrent ensuite
-                  les volumes réellement détenus et leur déplacement dans le temps.
-                </p>
-              </div>
-            </div>
-
-<article class="card stats-chart-card stats-chart-card-full pilotage-chart-card">
-            ${buildStatsChartHeader({
-              chartKey: "pilotageHoldingsMassComposition",
-              title: "Composition de la masse numérique par catégorie de détenteurs",
-              description: "Les barres empilées montrent la part moyenne de la masse numérique portée par les particuliers, les professionnels du réseau, les comptes entreprise Gonette et le reste non encore ventilé.",
-              supportsMetricToggle: false
-            })}
-
-            <div class="pilotage-chart-frame pilotage-chart-frame-compact">
-              <canvas id="pilotageHoldingsMassCompositionChart"></canvas>
-            </div>
-          </article>
-
-
-
-          <article class="card stats-chart-card stats-chart-card-full pilotage-chart-card">
-            ${buildStatsChartHeader({
-              chartKey: "pilotageHoldingsStockShare",
-              title: "Stocks numériques moyens par catégorie de détenteurs",
-              description: "Ce graphe compare, mois par mois, le stock positif moyen détenu par les particuliers, celui des professionnels du réseau et celui des comptes entreprise Gonette.",
-              supportsMetricToggle: false
-            })}
-
-            <div class="pilotage-chart-frame">
-              <canvas id="pilotageHoldingsStockShareChart"></canvas>
-            </div>
-          </article>
-
-
-
-            <div class="pilotage-holdings-story-step">
-              <span>3</span>
-              <div>
-                <h3>Quelle part du stock particulier reste proche de l’activité ?</h3>
-                <p>
-                  Une monnaie détenue n’est pas nécessairement immobilisée. Cette lecture distingue
-                  ce qui reste lié à une activité récente de ce qui s’éloigne progressivement de l’usage.
-                </p>
-              </div>
-            </div>
-
-<article class="card stats-chart-card stats-chart-card-full pilotage-chart-card">
-            ${buildStatsChartHeader({
-              chartKey: "pilotageHoldingsDormancy",
-              title: "Masse particulière active / dormante",
-              description: "Les barres empilées répartissent le stock positif particulier à la clôture de chaque mois selon la date de dernière activité du compte.",
-              supportsMetricToggle: false
-            })}
-
-            <div class="pilotage-chart-frame">
-              <canvas id="pilotageHoldingsDormancyChart"></canvas>
-            </div>
-          </article>
-
-            <article class="card pilotage-section-card pilotage-holdings-dormancy-card">
-            <div class="pilotage-section-heading">
-              <h3>Masse active / dormante à la clôture</h3>
-              <p>
-                La dormance est mesurée par l’absence de toute transaction impliquant le compte particulier.
-                Elle ne signifie pas automatiquement qu’un solde est « perdu », mais qu’il s’éloigne de l’activité récente.
-              </p>
-            </div>
-
-            <div class="pilotage-metric-grid pilotage-holdings-dormancy-grid">
-              <article class="pilotage-metric-card" data-pilotage-help="holdingsActive30Stock">
-                <span>Actif ≤ 30 j</span>
-                <strong>${gonettes(holdingsActive30Bucket.positive_user_stock || 0)}</strong>
-                <small>
-                  ${formatPilotageInteger(holdingsActive30Bucket.user_count || 0)} comptes ·
-                  ${formatPilotagePercent(holdingsActive30Bucket.stock_share_of_positive_user_stock)}
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="holdingsDormant31To90Stock">
-                <span>Dormant 31–90 j</span>
-                <strong>${gonettes(holdingsDormant31To90Bucket.positive_user_stock || 0)}</strong>
-                <small>
-                  ${formatPilotageInteger(holdingsDormant31To90Bucket.user_count || 0)} comptes ·
-                  ${formatPilotagePercent(holdingsDormant31To90Bucket.stock_share_of_positive_user_stock)}
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="holdingsDormantGt90Stock">
-                <span>Dormant > 90 j</span>
-                <strong>${gonettes(holdingsDormantGt90Stock || 0)}</strong>
-                <small>
-                  ${formatPilotageInteger(
-                    Number(holdingsDormant91To180Bucket.user_count || 0) +
-                    Number(holdingsDormantGt180Bucket.user_count || 0)
-                  )} comptes ·
-                  ${formatPilotagePercent(holdingsDormantGt90Share)}
-                </small>
-              </article>
-            </div>
-          </article>
-
-
-
-
-            <div class="pilotage-holdings-story-step">
-              <span>4</span>
-              <div>
-                <h3>Cette détention revient-elle vers l’économie locale ?</h3>
-                <p>
-                  La mobilisation rapporte les paiements U→P au stock particulier moyen :
-                  elle relie la monnaie détenue à sa capacité à revenir vers les professionnels.
-                </p>
-              </div>
-            </div>
-
-<article class="card stats-chart-card stats-chart-card-full pilotage-chart-card">
-            ${buildStatsChartHeader({
-              chartKey: "pilotageHoldingsMobilization",
-              title: "Intensité de mobilisation du stock particulier",
-              description: "Chaque point indique le volume mensuel U→P observé pour 100 G de stock particulier moyen. L’unité est exprimée en G / 100 G détenues, pas en pourcentage.",
-              supportsMetricToggle: false
-            })}
-
-            <div class="pilotage-chart-frame pilotage-chart-frame-compact">
-              <canvas id="pilotageHoldingsMobilizationChart"></canvas>
-            </div>
-          </article>
-
-            <article class="card pilotage-section-card pilotage-holdings-reactivation-card">
-            <div class="pilotage-section-heading">
-              <h3>Réactivation des stocks dormants</h3>
-              <p>
-                Un compte réactivé détenait un solde positif et était dormant depuis plus de 90 jours
-                à l’ouverture de la période, puis a enregistré au moins une transaction.
-              </p>
-            </div>
-
-            <div class="pilotage-metric-grid pilotage-holdings-reactivation-grid">
-              <article class="pilotage-metric-card" data-pilotage-help="holdingsReactivatedUserCount">
-                <span>Comptes réactivés</span>
-                <strong>${formatPilotageInteger(holdingsReactivation.reactivated_user_count || 0)}</strong>
-                <small>
-                  ${formatPilotagePercent(holdingsReactivation.reactivated_user_share_of_dormant_gt_90_opening_users)}
-                  des comptes dormants &gt; 90 j identifiés à l’ouverture
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="holdingsReactivatedOpeningStock">
-                <span>Stock dormant porté par ces comptes</span>
-                <strong>${gonettes(holdingsReactivation.reactivated_opening_stock || 0)}</strong>
-                <small>
-                  ${formatPilotagePercent(holdingsReactivation.reactivated_stock_share_of_dormant_gt_90_opening_stock)}
-                  du stock dormant &gt; 90 j d’ouverture
-                </small>
-              </article>
-
-              <article class="pilotage-metric-card" data-pilotage-help="holdingsReactivatedEconomicUpVolume">
-                <span>Paiements U→P issus des comptes réactivés</span>
-                <strong>${gonettes(holdingsReactivation.economic_up_volume_from_reactivated_users || 0)}</strong>
-                <small>
-                  ${formatPilotageInteger(holdingsReactivation.economic_up_transaction_count_from_reactivated_users || 0)}
-                  transaction(s) économiques vers les pros
-                </small>
-              </article>
-            </div>
-          </article>
-
-
-
-
-            ${holdingsPartialMonthNote}
-          </section>      </section>
+      ${renderPilotageHoldingsTab(pilotageViewContext)}
     `;
 
     bindPilotageIndicatorHelpButtons();
@@ -16923,10 +15627,21 @@ function buildProfessionalAnalysisShell(flowSummary = null, holdingsSummary = nu
   const activeProfessionalAnalysisTab = appState.professionalsViewTab || "summary";
   const professionalAnalysisHeroCopy = getProfessionalAnalysisHeroCopy(activeProfessionalAnalysisTab);
 
-  return `
+    const professionalViewContext = {
+    flowSummary,
+    holdingsSummary,
+    pilotageSummary,
+    circulationTimeseries,
+    reuseYearlySummary,
+    chainFateSummary,
+    consumptionMapSummary,
+    activeProfessionals,
+    professionalAnalysisHeroCopy,
+  };
+
+return `
     ${renderAnalysisViewTabs({
       className: "professional-analysis-tabs",
-      title: "Professionnels & particuliers",
       ariaLabel: "Analyse des professionnels et particuliers",
       dataAttribute: "data-professional-analysis-tab",
       buttonClass: "professional-analysis-tab-btn",
@@ -16942,170 +15657,19 @@ function buildProfessionalAnalysisShell(flowSummary = null, holdingsSummary = nu
       ]
     })}
 
-    <section class="card professional-analysis-hero analysis-view-masthead professional-analysis-masthead">
-      <div class="professional-analysis-hero-main analysis-view-masthead-main">
-        <div class="stat-label" data-professional-analysis-hero-eyebrow>${professionalAnalysisHeroCopy.eyebrow}</div>
-        <h2 data-professional-analysis-hero-title>${professionalAnalysisHeroCopy.title}</h2>
-        <p data-professional-analysis-hero-body>${professionalAnalysisHeroCopy.body}</p>
-      </div>
+    ${renderProfessionalsMasthead(professionalViewContext)}
 
-      <div class="professional-analysis-hero-aside analysis-view-masthead-aside">
-        <div class="professional-analysis-hero-kpi analysis-view-masthead-kpi">
-          <strong>${Number(activeProfessionals || 0).toLocaleString("fr-FR")}</strong>
-          <span>professionnel(s) visibles dans le classement de la période</span>
-        </div>
-        <div class="professional-analysis-hero-note analysis-view-masthead-note" data-professional-analysis-hero-note>
-          ${professionalAnalysisHeroCopy.note}
-        </div>
-      </div>
-    </section>
+    ${renderProfessionalsSummaryTab(professionalViewContext)}
 
-    <section
-      class="professional-analysis-panel"
-      data-professional-analysis-panel="summary"
-    >
-      ${renderProfessionalSummaryPanel(flowSummary, holdingsSummary, pilotageSummary)}
-    </section>
+    ${renderProfessionalsCirculationTab(professionalViewContext)}
 
-    <section
-      class="professional-analysis-panel hidden"
-      data-professional-analysis-panel="circulation"
-    >
-      ${renderProfessionalCirculationPanel(
-        flowSummary,
-        pilotageSummary,
-        circulationTimeseries,
-        reuseYearlySummary,
-        chainFateSummary,
-        consumptionMapSummary
-      )}
-    </section>
+    ${renderProfessionalsNetworkTab(professionalViewContext)}
 
-    <section
-      class="professional-analysis-panel hidden"
-      data-professional-analysis-panel="network"
-    >
-      <section class="card professional-analysis-roadmap-card">
-        <div class="professional-analysis-section-heading">
-          <div class="stat-label">Onglet 3 · Constellations interpro</div>
-          <h3>Explorer la structure relationnelle des échanges P→P</h3>
-          <p>
-            Cet onglet cartographie les relations monétaires entre professionnels :
-            liens dirigés, volumes cumulés, profils de réception et de réémission,
-            voisinages actifs et acteurs structurants du réseau.
-          </p>
-        </div>
-      </section>
+    ${renderProfessionalsClustersTab(professionalViewContext)}
 
-      <section
-        id="professionalNetworkPanel"
-        class="professional-network-panel"
-        data-professional-network-hydrated="false"
-      >
-        <section class="card professional-analysis-roadmap-card">
-          <div class="professional-analysis-section-heading">
-            <div class="stat-label">Chargement à l’ouverture</div>
-            <h3>L’atlas relationnel apparaîtra ici</h3>
-            <p>
-              Les données réseau sont chargées uniquement lorsque cet onglet est ouvert,
-              afin de préserver le temps d’entrée dans la vue générale.
-            </p>
-          </div>
-        </section>
-      </section>
-    </section>
+    ${renderProfessionalsSectorsTab(professionalViewContext)}
 
-    <section
-      class="professional-analysis-panel hidden"
-      data-professional-analysis-panel="clusters"
-    >
-      <section class="card professional-analysis-roadmap-card">
-        <div class="professional-analysis-section-heading">
-          <div class="stat-label">Onglet 4 · Cartographie des clusters</div>
-          <h3>Relier les pôles d’activité et les territoires d’usage</h3>
-          <p>
-            Cet onglet devient l’espace cartographique de la vue
-            <strong>Professionnels &amp; particuliers</strong>. Il réunit la cartographie
-            des professionnels et l’analyse territoriale par code postal, afin de faire
-            apparaître les pôles d’activité, les bassins d’usage et les structures spatiales
-            de circulation de la Gonette.
-          </p>
-        </div>
-      </section>
-
-      <section
-        id="professionalClustersPanel"
-        class="professional-clusters-panel"
-        data-professional-clusters-hydrated="false"
-      >
-        <section class="card professional-analysis-roadmap-card">
-          <div class="professional-analysis-section-heading">
-            <div class="stat-label">Chargement à l’ouverture</div>
-            <h3>Les cartes et analyses territoriales apparaîtront ici</h3>
-            <p>
-              Les données cartographiques et territoriales sont chargées uniquement
-              lorsque cet onglet est ouvert, afin de préserver le temps d’entrée
-              dans la vue générale.
-            </p>
-          </div>
-        </section>
-      </section>
-    </section>
-
-    <section
-      class="professional-analysis-panel hidden"
-      data-professional-analysis-panel="structures"
-    >
-      <section class="card professional-analysis-roadmap-card">
-        <div class="professional-analysis-section-heading">
-          <div class="stat-label">Onglet 5 · Analyse sectorielle</div>
-          <h3>Comprendre comment les secteurs structurent l’activité en Gonette</h3>
-          <p>
-            Cet onglet reprend désormais l’analyse sectorielle auparavant isolée
-            dans le menu principal : poids des grandes familles d’activité,
-            volumes reçus et réémis, origine des recettes, réutilisation
-            et profils sectoriels du réseau.
-          </p>
-        </div>
-      </section>
-
-      <section
-        id="professionalSectorAnalysisPanel"
-        class="professional-sector-analysis-panel"
-        data-professional-sector-analysis-hydrated="false"
-      >
-        <section class="card professional-analysis-roadmap-card">
-          <div class="professional-analysis-section-heading">
-            <div class="stat-label">Chargement à l’ouverture</div>
-            <h3>L’analyse sectorielle apparaîtra ici</h3>
-            <p>
-              Les données sectorielles sont chargées uniquement lorsque cet onglet est ouvert,
-              afin de ne pas alourdir l’arrivée dans la vue générale.
-            </p>
-          </div>
-        </section>
-      </section>
-    </section>
-
-    <section
-      class="professional-analysis-panel hidden"
-      data-professional-analysis-panel="directory"
-    >
-      <section class="card professional-analysis-directory-intro">
-        <div class="professional-analysis-section-heading">
-          <div class="stat-label">Onglet 6 · Liste &amp; fiches individuelles</div>
-          <h3>Explorer les professionnels acteur par acteur</h3>
-          <p>
-            Le classement existant est conservé ici. Il servira de base à la future
-            exploration enrichie : soldes, trajectoires, profils de réemploi,
-            contexte sectoriel et territorial, puis enrichissements publics lorsque
-            nous ouvrirons ce chantier.
-          </p>
-        </div>
-      </section>
-
-      <section id="professionalsDirectoryPanel"></section>
-    </section>
+    ${renderProfessionalsDirectoryTab(professionalViewContext)}
   `;
 }
 
@@ -26612,350 +25176,10 @@ async function renderProDetail(numProf, detailMode = "all") {
 }
 
 
-/* SIDEBARCOLLAPSE001A/B — rail compact quand la sidebar est repliée */
-const COLLAPSED_SIDEBAR_VIEW_META = {
-  stats: {
-    iconKey: "stats",
-    label: "Statistiques globales",
-  },
-  "monetary-pilotage": {
-    iconKey: "pilotage",
-    label: "Pilotage monétaire",
-  },
-  pros: {
-    iconKey: "users",
-    label: "Professionnels & particuliers",
-  },
-  info: {
-    iconKey: "info",
-    label: "Info & méthodologie",
-  },
-  admin: {
-    iconKey: "settings",
-    label: "Administration & paramètres",
-  },
-};
-
-
-/* SIDEBARCOLLAPSE001C — icônes SVG explicites pour le rail replié */
-function getCollapsedSidebarPeriodIconSvg() {
-  return `
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect>
-      <path d="M7 3.8v3.4M17 3.8v3.4M3.5 9.2h17"></path>
-      <path d="M8 13h3M13 13h3M8 16.2h5"></path>
-    </svg>
-  `;
-}
-
-function getCollapsedSidebarIconSvg(iconKey) {
-  const icons = {
-    stats: `
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M4 19.5h16"></path>
-        <path d="M7 16.5v-4.2"></path>
-        <path d="M12 16.5V8.2"></path>
-        <path d="M17 16.5v-6.7"></path>
-      </svg>
-    `,
-    pilotage: `
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M5 14a7 7 0 1 1 14 0"></path>
-        <path d="M12 14l4.3-4.3"></path>
-        <circle cx="12" cy="14" r="1.1" fill="currentColor" stroke="none"></circle>
-      </svg>
-    `,
-    users: `
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle cx="9" cy="9" r="2.6"></circle>
-        <circle cx="16.5" cy="10.2" r="2.1"></circle>
-        <path d="M4.8 18.2c.6-2.5 2.8-4 5.4-4s4.8 1.5 5.4 4"></path>
-        <path d="M14.8 17.8c.4-1.8 1.8-3 3.7-3 1.1 0 2.1.4 2.8 1.1"></path>
-      </svg>
-    `,
-    info: `
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="8.5"></circle>
-        <path d="M12 10.5v5"></path>
-        <circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"></circle>
-      </svg>
-    `,
-    settings: `
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle cx="12" cy="12" r="2.5"></circle>
-        <path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2M6.7 6.7l1.4 1.4M15.9 15.9l1.4 1.4M17.3 6.7l-1.4 1.4M8.1 15.9l-1.4 1.4"></path>
-      </svg>
-    `,
-  };
-
-  return icons[iconKey] || icons.stats;
-}
-
-
-function getCollapsedSidebarPeriodLabel() {
-  const start = appState.analysisPeriod?.start;
-  const end = appState.analysisPeriod?.end;
-
-  if (!start || !end) return "—";
-
-  const startYear = start.slice(0, 4);
-  const endYear = end.slice(0, 4);
-
-  if (
-    startYear === endYear
-    && start.endsWith("-01-01")
-    && end.endsWith("-12-31")
-  ) {
-    return startYear;
-  }
-
-  const compactStart = typeof formatIsoDateForSidebar === "function"
-    ? formatIsoDateForSidebar(start).slice(0, 5)
-    : start.slice(5);
-
-  const compactEnd = typeof formatIsoDateForSidebar === "function"
-    ? formatIsoDateForSidebar(end).slice(0, 5)
-    : end.slice(5);
-
-  return `${compactStart}→${compactEnd}`;
-}
-
-function getCollapsedSidebarFullPeriodLabel() {
-  const start = appState.analysisPeriod?.start;
-  const end = appState.analysisPeriod?.end;
-
-  if (!start || !end) return "Période non définie";
-
-  const formattedStart = typeof formatIsoDateForSidebar === "function"
-    ? formatIsoDateForSidebar(start)
-    : start;
-
-  const formattedEnd = typeof formatIsoDateForSidebar === "function"
-    ? formatIsoDateForSidebar(end)
-    : end;
-
-  return `${formattedStart} → ${formattedEnd}`;
-}
-
-function ensureCollapsedSidebarRail() {
-  const sidebar = document.querySelector(".sidebar");
-  if (!sidebar) return null;
-
-  let rail = document.getElementById("collapsedSidebarRail");
-
-  if (!rail) {
-    rail = document.createElement("div");
-    rail.id = "collapsedSidebarRail";
-    rail.className = "sidebar-collapsed-rail";
-    rail.innerHTML = `
-      <button
-        type="button"
-        class="sidebar-collapsed-period"
-        id="collapsedSidebarPeriod"
-        title="Période active"
-        aria-label="Période active"
-      >
-        <span class="sidebar-collapsed-icon-wrap sidebar-collapsed-period-icon" aria-hidden="true">
-          ${getCollapsedSidebarPeriodIconSvg()}
-        </span>
-        <span class="sidebar-collapsed-period-label">Période</span>
-        <strong data-collapsed-period-label>—</strong>
-        <span class="sidebar-collapsed-period-mini">
-          <span data-collapsed-period-fill></span>
-        </span>
-      </button>
-
-      <nav class="sidebar-collapsed-nav" aria-label="Navigation compacte">
-        ${Object.entries(COLLAPSED_SIDEBAR_VIEW_META).map(([view, meta]) => `
-          <button
-            type="button"
-            class="sidebar-collapsed-nav-btn"
-            data-collapsed-view="${view}"
-            title="${escapeHtml(meta.label)}"
-            aria-label="${escapeHtml(meta.label)}"
-          >
-            <span class="sidebar-collapsed-icon-wrap" aria-hidden="true">
-              ${getCollapsedSidebarIconSvg(meta.iconKey)}
-            </span>
-          </button>
-        `).join("")}
-      </nav>
-    `;
-
-    const content = sidebar.querySelector(".sidebar-content");
-    if (content) {
-      content.insertAdjacentElement("afterend", rail);
-    } else {
-      sidebar.appendChild(rail);
-    }
-  }
-
-  rail.querySelectorAll("[data-collapsed-view]").forEach((button) => {
-    if (button.dataset.bound === "true") return;
-
-    button.addEventListener("click", () => {
-      const view = button.dataset.collapsedView;
-      if (view) {
-        void openViewProgressively(view);
-      }
-    });
-
-    button.dataset.bound = "true";
-  });
-
-  const periodButton = rail.querySelector("#collapsedSidebarPeriod");
-  if (periodButton && periodButton.dataset.bound !== "true") {
-    periodButton.addEventListener("click", () => {
-      document.body.classList.remove("sidebar-collapsed");
-
-      const collapseBtn = document.getElementById("sidebarCollapseBtn");
-      if (collapseBtn) {
-        collapseBtn.setAttribute("aria-expanded", "true");
-        collapseBtn.title = "Replier le panneau latéral";
-      }
-
-      localStorage.setItem("mlcflux_sidebar_collapsed", "0");
-
-      window.requestAnimationFrame(() => {
-        document.getElementById("periodActiveSummary")?.focus?.({ preventScroll: true });
-      });
-    });
-
-    periodButton.dataset.bound = "true";
-  }
-
-  syncCollapsedSidebarState();
-  return rail;
-}
-
-function syncCollapsedSidebarState(view = appState.currentView) {
-  const rail = document.getElementById("collapsedSidebarRail");
-  if (!rail) return;
-
-  const mappedView = view === "network" || view === "pro-detail"
-    ? "pros"
-    : view;
-
-  rail.querySelectorAll("[data-collapsed-view]").forEach((button) => {
-    const isActive = button.dataset.collapsedView === mappedView;
-    button.classList.toggle("sidebar-collapsed-nav-btn-active", isActive);
-    button.setAttribute("aria-current", isActive ? "page" : "false");
-  });
-
-  const periodLabel = rail.querySelector("[data-collapsed-period-label]");
-  const periodFill = rail.querySelector("[data-collapsed-period-fill]");
-  const periodButton = rail.querySelector("#collapsedSidebarPeriod");
-
-  if (periodLabel) {
-    periodLabel.textContent = getCollapsedSidebarPeriodLabel();
-  }
-
-  if (periodButton) {
-    periodButton.title = `Période active : ${getCollapsedSidebarFullPeriodLabel()}`;
-    periodButton.setAttribute("aria-label", `Période active : ${getCollapsedSidebarFullPeriodLabel()}`);
-  }
-
-  if (periodFill) {
-    const bounds = appState.periodBounds || {};
-    const start = appState.analysisPeriod?.start;
-    const end = appState.analysisPeriod?.end;
-    const min = bounds.min || bounds.start;
-    const max = bounds.max || bounds.end;
-
-    const toTime = (value) => {
-      const date = value ? new Date(`${value}T12:00:00`) : null;
-      return date && !Number.isNaN(date.getTime()) ? date.getTime() : null;
-    };
-
-    const minTime = toTime(min);
-    const maxTime = toTime(max);
-    const startTime = toTime(start);
-    const endTime = toTime(end);
-
-    if (minTime && maxTime && startTime && endTime && maxTime > minTime) {
-      const left = Math.max(0, Math.min(100, ((startTime - minTime) / (maxTime - minTime)) * 100));
-      const right = Math.max(0, Math.min(100, ((endTime - minTime) / (maxTime - minTime)) * 100));
-      periodFill.style.left = `${left}%`;
-      periodFill.style.width = `${Math.max(4, right - left)}%`;
-    } else {
-      periodFill.style.left = "0";
-      periodFill.style.width = "100%";
-    }
-  }
-}
-
-
-function syncSidebarView(view) {
-  const map = {
-    stats: "stats",
-    "monetary-pilotage": "monetary-pilotage",
-    pros: "pros",
-    cartography: "cartography",
-    territories: "territories",
-    sectors: "sectors",
-    network: "pros",
-    info: "info",
-    admin: "admin",
-    "pro-detail": "pros"
-  };
-
-  const targetValue = map[view] || "stats";
-
-  document.querySelectorAll('input[name="dataView"]').forEach(radio => {
-    radio.checked = radio.value === targetValue;
-  });
-
-  ensureCollapsedSidebarRail();
-  syncCollapsedSidebarState(targetValue);
-}
-
-function refreshThemeSensitiveVisuals() {
-  try {
-    if (typeof refreshNetworkGraphTheme === "function") {
-      refreshNetworkGraphTheme();
-    }
-  } catch (error) {
-    console.warn(
-      "Rafraîchissement du thème réseau impossible.",
-      error
-    );
-  }
-
-  const pilotagePayload =
-    window.__pilotageTrajectoryRadarPayload;
-
-  if (!pilotagePayload) {
-    return;
-  }
-
-  window.requestAnimationFrame(() => {
-    try {
-      if (
-        document.getElementById("pilotageTrajectoryRadarChart")
-        && typeof renderPilotageTrajectoryRadarChart === "function"
-      ) {
-        renderPilotageTrajectoryRadarChart(
-          pilotagePayload
-        );
-      }
-
-      if (
-        document.getElementById("pilotageTrajectoryRadarZoomChart")
-        && typeof renderPilotageTrajectoryRadarZoomChart === "function"
-      ) {
-        renderPilotageTrajectoryRadarZoomChart(
-          pilotagePayload
-        );
-      }
-    } catch (error) {
-      console.warn(
-        "Rafraîchissement des graphiques sensibles au thème impossible.",
-        error
-      );
-    }
-  });
-}
-
+/* SIDEBAR001A
+ * Rail compact et synchronisation sidebar déplacés vers
+ * static/js/sidebar.js.
+ */
 
 function applyTheme(theme, persist = true) {
   const isDark = theme === "dark";
@@ -28924,6 +27148,14 @@ function renderPilotageTrajectoryRadarZoomChart(payload) {
         <path d="M14.3 17.2c.5-1.4 1.7-2.2 3.5-2.2 1.1 0 2.1.3 2.9.9"></path>
       </svg>
     `,
+    modules: `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="4" y="4" width="6" height="6" rx="1.2"></rect>
+        <rect x="14" y="4" width="6" height="6" rx="1.2"></rect>
+        <rect x="4" y="14" width="6" height="6" rx="1.2"></rect>
+        <rect x="14" y="14" width="6" height="6" rx="1.2"></rect>
+      </svg>
+    `,
     info: `
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="8"></circle>
@@ -28950,6 +27182,7 @@ function renderPilotageTrajectoryRadarZoomChart(payload) {
     ["Statistiques globales", "stats"],
     ["Pilotage monétaire", "pilotage"],
     ["Professionnels & particuliers", "pros"],
+    ["Modules", "modules"],
     ["Info & méthodologie", "info"],
     ["Administration & paramètres", "admin"]
   ];
@@ -28976,6 +27209,7 @@ function renderPilotageTrajectoryRadarZoomChart(payload) {
     if (text.includes("stat")) return "stats";
     if (text.includes("pilot")) return "pilotage";
     if (text.includes("profession")) return "pros";
+    if (text.includes("module")) return "modules";
     if (text.includes("info")) return "info";
     if (text.includes("admin") || text.includes("param")) return "admin";
     return null;
@@ -29710,164 +27944,11 @@ function getProfessionalConsumptionMapLeanInitialQuery(baseQuery) {
 
 
 
-/* UI004_DEFIS_PROS_GONETTE_ONLY */
-(function installDefisProsGonetteOnlyButton() {
-  const BUTTON_ID = "mlcfluxDefisProsTestButton";
+/* MODULES002B
+ * Le prototype Défis des pros est désormais accessible
+ * depuis la vue Modules.
+ */
 
-  function normalizeMlcId(value) {
-    return String(value || "")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .trim()
-      .toLowerCase();
-  }
-
-  function extractMlcId(payload) {
-    if (!payload) {
-      return "";
-    }
-
-    if (typeof payload === "string") {
-      return normalizeMlcId(payload);
-    }
-
-    const candidates = [
-      payload.id,
-      payload.mlc_id,
-      payload.slug,
-      payload.current_mlc,
-      payload.currentMlc,
-      payload.instance,
-      payload.instance_id,
-      payload.selected_mlc,
-      payload.selectedMlc,
-      payload.mlc?.id,
-      payload.mlc?.slug,
-      payload.current?.id,
-      payload.current?.slug
-    ];
-
-    return normalizeMlcId(candidates.find(Boolean) || "");
-  }
-
-  function readKnownMlcId() {
-    const candidates = [
-      document.documentElement?.getAttribute("data-mlc-instance"),
-      document.documentElement?.getAttribute("data-current-mlc"),
-      document.body?.getAttribute("data-mlc-instance"),
-      document.body?.getAttribute("data-current-mlc"),
-      window.appState?.currentMlc?.id,
-      window.appState?.currentMlc?.slug,
-      window.appState?.currentMlcId,
-      window.appState?.selectedMlc?.id,
-      window.appState?.selectedMlc?.slug,
-      window.appState?.selectedMlcId,
-      window.appState?.mlc?.current?.id,
-      window.appState?.mlc?.current?.slug
-    ];
-
-    return normalizeMlcId(candidates.find(Boolean) || "");
-  }
-
-  function isGonetteInstance(mlcId) {
-    const normalized = normalizeMlcId(mlcId);
-
-    return normalized === "gonette"
-      || normalized === "gonette_sample"
-      || normalized === "la_gonette"
-      || normalized.includes("gonette");
-  }
-
-  function removeButton() {
-    const existing = document.getElementById(BUTTON_ID);
-
-    if (existing) {
-      existing.remove();
-    }
-  }
-
-  function ensureButton() {
-    if (document.getElementById(BUTTON_ID)) {
-      return;
-    }
-
-    const link = document.createElement("a");
-    link.id = BUTTON_ID;
-    link.href = "/static/defis-pros-test.html";
-    link.textContent = "🏆 Test Défis des pros";
-    link.setAttribute("aria-label", "Ouvrir le test Défis des pros");
-    link.style.cssText = [
-      "position:fixed",
-      "right:18px",
-      "bottom:18px",
-      "z-index:99999",
-      "padding:12px 15px",
-      "border-radius:999px",
-      "background:#c94a2c",
-      "color:#fff",
-      "text-decoration:none",
-      "font-weight:800",
-      "box-shadow:0 12px 28px rgba(0,0,0,.18)"
-    ].join(";");
-
-    document.body.appendChild(link);
-  }
-
-  function applyForMlc(mlcId) {
-    if (isGonetteInstance(mlcId)) {
-      ensureButton();
-      return;
-    }
-
-    removeButton();
-  }
-
-  async function refresh() {
-    let mlcId = readKnownMlcId();
-    applyForMlc(mlcId);
-
-    try {
-      const response = await fetch("/api/current-mlc", {
-        credentials: "same-origin",
-        cache: "no-store"
-      });
-
-      if (!response.ok) {
-        return;
-      }
-
-      const payload = await response.json();
-      const apiMlcId = extractMlcId(payload);
-
-      if (apiMlcId) {
-        mlcId = apiMlcId;
-        document.documentElement.setAttribute("data-mlc-instance", mlcId);
-        document.documentElement.setAttribute("data-current-mlc", mlcId);
-        document.body?.setAttribute("data-mlc-instance", mlcId);
-        document.body?.setAttribute("data-current-mlc", mlcId);
-      }
-    } catch (_) {
-      return;
-    }
-
-    applyForMlc(mlcId);
-  }
-
-  function install() {
-    removeButton();
-    refresh();
-
-    window.addEventListener("focus", refresh);
-    window.addEventListener("mlcflux:mlc-changed", refresh);
-    window.setInterval(refresh, 5000);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", install, { once: true });
-  } else {
-    install();
-  }
-})();
 
 
 /* ECON_UI008A_SECTOR_SWITCH_VISUAL_FIX — état visuel robuste du switch Interne / NAF */
@@ -30680,4 +28761,13 @@ function getProfessionalConsumptionMapLeanInitialQuery(baseQuery) {
     window.setTimeout(window.syncSectorAnalysisSwitchVisualState, 0);
     window.setTimeout(window.syncSectorAnalysisSwitchVisualState, 80);
   }
+})();
+
+/* MLCFLUX_DAILY_LENS001_LOADER — test reversible, no backend changes. */
+(() => {
+  if (window.__MLCFluxDailyLens001Loader) return;
+  window.__MLCFluxDailyLens001Loader = true;
+  const script = document.createElement('script');
+  script.src = '/static/js/chart_lens.js?v=20261030a';
+  document.head.appendChild(script);
 })();

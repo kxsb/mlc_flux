@@ -1,0 +1,67 @@
+.activity-controls {
+  display:flex; align-items:center; flex-wrap:wrap;
+  gap:12px; margin:18px 0;
+}
+.activity-controls label { font-weight:600; }
+.activity-controls select, .activity-controls button {
+  font:inherit; border:1px solid var(--line);
+  border-radius:8px; padding:9px 12px;
+  background:var(--surface); color:var(--ink);
+}
+.activity-controls button { cursor:pointer; }
+.activity-controls button:disabled { opacity:.5; cursor:wait; }
+
+.activity-message, .activity-note {
+  font-size:13px; color:var(--muted);
+}
+.activity-message { min-height:1.6em; }
+
+.activity-kpis {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(165px,1fr));
+  gap:12px; margin:18px 0;
+}
+.activity-kpi, .activity-chart, .activity-table-wrap {
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:12px;
+}
+.activity-kpi { padding:16px; }
+.activity-kpi .name { font-size:12px; color:var(--muted); }
+.activity-kpi .value {
+  font-size:25px; font-weight:700; margin-top:5px;
+  font-variant-numeric:tabular-nums;
+}
+.activity-chart {
+  padding:16px 16px 8px;
+  margin:16px 0; overflow:hidden;
+}
+.activity-chart h3 { margin:0 0 6px; font-size:18px; }
+.activity-chart svg { width:100%; height:auto; display:block; }
+.activity-legend {
+  display:flex; flex-wrap:wrap;
+  gap:9px 20px; margin-top:8px;
+  font-size:12px; color:var(--muted);
+}
+.activity-legend span {
+  display:inline-flex; align-items:center; gap:6px;
+}
+.activity-legend i {
+  width:12px; height:3px; display:inline-block;
+}
+.activity-table-wrap { overflow-x:auto; margin-top:12px; }
+.activity-table-wrap table {
+  min-width:760px; width:100%;
+  border-collapse:collapse;
+  font-variant-numeric:tabular-nums;
+}
+.activity-table-wrap th, .activity-table-wrap td {
+  padding:10px 12px;
+  border-bottom:1px solid var(--line);
+}
+.activity-table-wrap th:first-child,
+.activity-table-wrap td:first-child { text-align:left; }
+.activity-table-wrap th:not(:first-child),
+.activity-table-wrap td:not(:first-child) { text-align:right; }
+.activity-details { margin-top:20px; }
+.activity-details summary { cursor:pointer; font-weight:600; }

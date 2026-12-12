@@ -123,7 +123,7 @@ body {
 .sidebar label:has(input[type="radio"]:checked) {
   background: rgba(37, 99, 235, 0.18);
   border-color: rgba(96, 165, 250, 0.42);
-  color: #ffffff;
+  color: #0f172a;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -809,7 +809,7 @@ body.dark-mode .network-search-item:hover {
 }
 
 body.dark-mode .network-search-id {
-  color: #f8fafc;
+  color: #0f172a;
 }
 
 .network-graph-shell {
@@ -18273,4 +18273,724 @@ body.dark-mode .detail-filter-label {
 
 body.dark-mode .detail-filter-value {
   color: #f8fafc;
+}
+
+
+/* ==================================================================
+   LOADBAR001A — Transition légère entre les vues
+   Remplace l'ancien progressive shell composé de cartes temporaires.
+   ================================================================== */
+
+.progressive-view-loader {
+  width: 100%;
+  padding: 0.15rem 0 0;
+}
+
+.progressive-view-loader-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+}
+
+.progressive-view-loader-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28%;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0.7;
+  animation: mlcflux-progressive-loader 1.05s ease-in-out infinite;
+}
+
+@keyframes mlcflux-progressive-loader {
+  0% {
+    left: -28%;
+  }
+
+  50% {
+    left: 48%;
+  }
+
+  100% {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressive-view-loader-bar {
+    left: 0;
+    width: 100%;
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
+
+/* ACTIVITY-KPI-REDESIGN001A
+   Test visuel des KPI de tête sur la vue Activité économique.
+   Patch volontairement scoped à l'onglet activity.
+*/
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-grid--hero {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.45rem;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card {
+  --activity-kpi-accent: #60a5fa;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 168px;
+  padding: 1rem 1.1rem 1rem;
+  border-radius: 20px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: none;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card::after {
+  display: none;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-label {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.76rem;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-value {
+  margin-top: 0.15rem;
+  font-size: clamp(2rem, 2.4vw, 2.55rem);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #f8fafc;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-subtext {
+  margin-top: auto;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  color: #475569;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-subtext strong,
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-subtext b {
+  color: #ffffff;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .tooltip-trigger,
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card button[aria-label*="Aide"],
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card button[aria-label*="aide"] {
+  color: #475569;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card--transactions {
+  --activity-kpi-accent: #22d3ee;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card--volume {
+  --activity-kpi-accent: #34d399;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card--amount {
+  --activity-kpi-accent: #a78bfa;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card--daily {
+  --activity-kpi-accent: #f59e0b;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card--actors {
+  --activity-kpi-accent: #fb7185;
+}
+
+@media (max-width: 760px) {
+  .stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card {
+    min-height: 150px;
+    padding: 0.95rem 1rem;
+  }
+
+  .stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-value {
+    font-size: 1.95rem;
+  }
+
+  .stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-subtext {
+    font-size: 0.9rem;
+  }
+}
+
+
+/* ACTIVITY-KPI-REDESIGN001B — mapping dark mode */
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: linear-gradient(
+    135deg,
+    #0f172a 0%,
+    #172033 52%,
+    #1e293b 100%
+  );
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-label {
+  color: rgba(226, 232, 240, 0.86);
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-value {
+  color: #f8fafc;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext {
+  color: rgba(203, 213, 225, 0.88);
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext strong,
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext b {
+  color: #ffffff;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .tooltip-trigger,
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card button[aria-label*="Aide"],
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card button[aria-label*="aide"] {
+  color: rgba(248, 250, 252, 0.92);
+}
+
+/* ACTIVITY-KPI-REDESIGN001C — light mode text fix */
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-label {
+  color: #334155 !important;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-value {
+  color: #0f172a !important;
+  opacity: 1 !important;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext {
+  color: #334155 !important;
+  opacity: 1 !important;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext strong,
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext b {
+  color: #0f172a !important;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .tooltip-trigger,
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card button[aria-label*="Aide"],
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card button[aria-label*="aide"] {
+  color: #64748b !important;
+}
+
+
+
+/* ==================================================================
+   ACTIVITY-KPI-SPARK001A — sparklines de fond des cartes KPI
+   ================================================================== */
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card {
+  position: relative;
+  isolation: isolate;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card > :not(.activity-kpi-sparkline) {
+  position: relative;
+  z-index: 2;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  position: absolute;
+  z-index: 0;
+
+  left: -2%;
+  right: -2%;
+  bottom: -5px;
+
+  width: 104% !important;
+  height: 66% !important;
+
+  opacity: 0.18;
+
+  pointer-events: none;
+  user-select: none;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.24;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline-empty {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-tab-panel[data-stats-panel="activity"]
+  .activity-kpi-sparkline {
+    transition: none;
+  }
+}
+
+
+/* ACTIVITY-KPI-SPARK001B — mini-graphs plus lisibles en bandeau bas */
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card {
+  min-height: 174px;
+  padding-bottom: 1.1rem;
+}
+
+.stats-tab-panel[data-stats-panel="activity"] .activity-kpi-card .stat-subtext {
+  margin-top: 0.55rem;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  position: absolute;
+  z-index: 0;
+
+  left: 0.9rem;
+  right: 0.9rem;
+  bottom: 0.9rem;
+
+  width: calc(100% - 1.8rem) !important;
+  height: 44px !important;
+
+  opacity: 0.95;
+  pointer-events: none;
+  user-select: none;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.72;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card > .stat-value,
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card > .stat-subtext,
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-label {
+  position: relative;
+  z-index: 2;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline-empty {
+  display: none !important;
+}
+
+
+/* ==================================================================
+   ACTIVITY-KPI-SPARK001C
+   Sparkline V3 : ligne légère + échelle robuste
+   ================================================================== */
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  position: absolute;
+  z-index: 0;
+
+  left: 1rem;
+  right: 1rem;
+  bottom: 0.75rem;
+
+  width: calc(100% - 2rem) !important;
+  height: 30px !important;
+
+  opacity: 0.78;
+
+  pointer-events: none;
+  user-select: none;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.58;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.68;
+}
+
+
+/*
+ * On réserve juste assez d'espace pour la courbe,
+ * sans donner l'impression qu'elle constitue un second KPI.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card {
+  min-height: 166px;
+}
+
+
+/*
+ * Le sous-texte reste au-dessus de la sparkline.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 1.8rem;
+}
+
+
+/*
+ * Si une carte n'a pas de série disponible,
+ * on évite de conserver inutilement l'espace inférieur.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card:has(.activity-kpi-sparkline-empty)
+.stat-subtext {
+  margin-bottom: 0;
+}
+
+
+/* ==================================================================
+   ACTIVITY-KPI-SPARK001D
+   Aire fondue : plus présente que la V3, sans reprendre toute la carte.
+   ================================================================== */
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  left: 0.8rem;
+  right: 0.8rem;
+  bottom: 0;
+
+  width: calc(100% - 1.6rem) !important;
+  height: 54px !important;
+
+  opacity: 1;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.90;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.82;
+}
+
+/*
+ * Le graphe occupe le bas de la carte et vient mourir progressivement
+ * contre son bord inférieur.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card {
+  min-height: 166px;
+  overflow: hidden;
+}
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext {
+  margin-bottom: 2.15rem;
+}
+
+/*
+ * Pas de série : on récupère l'espace normalement.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card:has(.activity-kpi-sparkline-empty)
+.stat-subtext {
+  margin-bottom: 0;
+}
+
+
+/* ==================================================================
+   ACTIVITY-KPI-SPARK001E
+   Aire plus étendue, ligne secondaire.
+   ================================================================== */
+
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  left: 0.45rem;
+  right: 0.45rem;
+  bottom: -4px;
+
+  width: calc(100% - 0.9rem) !important;
+  height: 72px !important;
+
+  opacity: 1;
+}
+
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.82;
+}
+
+body.dark-mode
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.86;
+}
+
+/*
+ * Le texte garde la priorité visuelle.
+ * Le graphe peut remonter davantage derrière la zone basse de la carte.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card .stat-subtext {
+  margin-bottom: 2.45rem;
+}
+
+/*
+ * Sur les cartes sans série disponible (acteurs pour l'instant),
+ * aucune réserve d'espace artificielle.
+ */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card:has(.activity-kpi-sparkline-empty)
+.stat-subtext {
+  margin-bottom: 0;
+}
+
+
+/* ACTIVITY-KPI002A — Volume moyen par jour */
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-card--daily-volume {
+  --activity-kpi-accent: #38bdf8;
+}
+
+
+/* ACTIVITY-KPI002B — opacité un peu plus présente en mode light */
+body:not(.dark-mode)
+.stats-tab-panel[data-stats-panel="activity"]
+.activity-kpi-sparkline {
+  opacity: 0.92;
+}
+
+
+/* ==================================================================
+   PERIOD-INTERACTION003A
+   Maj + glisser une borne = modifier début / fin.
+   ================================================================== */
+
+.period-mini-timeline-selection {
+  cursor: grab;
+}
+
+.period-mini-timeline-track.period-mini-timeline-dragging
+.period-mini-timeline-selection {
+  cursor: grabbing;
+}
+
+.period-mini-timeline-handle {
+  cursor: ew-resize;
+}
+
+/*
+ * Feedback extrêmement léger pendant le redimensionnement.
+ * Il indique quelle borne est manipulée sans ajouter de texte.
+ */
+.period-mini-timeline-track.period-mini-timeline-resizing-start
+.period-mini-timeline-handle-start,
+.period-mini-timeline-track.period-mini-timeline-resizing-end
+.period-mini-timeline-handle-end {
+  transform: translateX(-50%) scale(1.12);
+}
+
+.period-mini-timeline-track.period-mini-timeline-resizing-start
+.period-mini-timeline-selection,
+.period-mini-timeline-track.period-mini-timeline-resizing-end
+.period-mini-timeline-selection {
+  cursor: ew-resize;
+}
+
+
+/* ==================================================================
+   PERIOD-UI004A — sélecteur de période allégé
+   Les instructions restent disponibles au survol via title.
+   ================================================================== */
+
+/* Anciennes bornes globales : sécurité si un ancien DOM subsiste. */
+.period-mini-timeline-labels {
+  display: none !important;
+}
+
+/*
+ * Supprime uniquement le petit libellé pédagogique ↔ glisser.
+ * Les éléments graphiques des poignées restent intacts.
+ */
+.period-mini-timeline-selection::after {
+  content: none !important;
+  display: none !important;
+}
+
+
+/* ==================================================================
+   MODULES002B — catalogue des modules
+   ================================================================== */
+
+.modules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 350px));
+  gap: 1.1rem;
+}
+
+.module-card {
+  display: flex;
+  flex-direction: column;
+
+  min-height: 215px;
+  padding: 1.25rem;
+
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 20px;
+
+  background: #ffffff;
+  color: inherit;
+  text-decoration: none;
+
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.07);
+
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    border-color 140ms ease;
+}
+
+.module-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(99, 102, 241, 0.42);
+  box-shadow: 0 15px 32px rgba(15, 23, 42, 0.11);
+}
+
+.module-card-topline {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+
+  margin-bottom: 1.3rem;
+}
+
+.module-card-type {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+
+  color: #64748b;
+}
+
+.module-card-arrow {
+  opacity: 0.55;
+  font-size: 1.2rem;
+}
+
+.module-card-body h2 {
+  margin: 0;
+  font-size: 1.45rem;
+}
+
+.module-card-instance {
+  margin: 0.25rem 0 0;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.module-card-description {
+  margin: 1rem 0 0;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.module-card-footer {
+  margin-top: auto;
+  padding-top: 1.4rem;
+  font-weight: 700;
+}
+
+body.dark-mode .module-card {
+  background: #172033;
+  border-color: rgba(148, 163, 184, 0.25);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+}
+
+body.dark-mode .module-card-type,
+body.dark-mode .module-card-instance,
+body.dark-mode .module-card-description {
+  color: rgba(203, 213, 225, 0.82);
+}
+
+
+/* ==================================================================
+   PERIOD-LOADBAR001A — refresh de période avec loader transversal
+   ================================================================== */
+
+.period-refresh-progressive-loader {
+  margin: -0.15rem 0 0.55rem;
+  padding: 0;
+}
+
+.period-refresh-progressive-loader[hidden] {
+  display: none !important;
 }
